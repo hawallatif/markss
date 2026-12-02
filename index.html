@@ -186,6 +186,7 @@ function cfg(){DB.cfgStamp=Date.now();save()}
 const status=a=>a>=DB.settings.fail?'fail':a>=DB.settings.warn?'warn':'ok';
 const getCourse=id=>DB.courses.find(c=>c.id===id);
 const getTeacher=id=>DB.teachers.find(t=>t.id===id);
+const getStudent=id=>DB.students.find(t=>t.id===id);
 const isAdmin=()=>SESSION&&SESSION.role==='admin';
 const isDefaultAdmin=()=>DB.admin&&DB.admin.username==='admin'&&DB.admin.pw==='cb90ff4862b8cd6e250d612464931a44f2ee76b5944215f1f21cd939a766c0cc';
 
@@ -422,13 +423,35 @@ function reportBody(){
 
 /* ---------- تۆماری ڕۆژانە ---------- */
 function sessionsBody(){
-  const cs=myCourses(),ids=new Set(cs.map(c=>c.id)),f=UI.sess.course;
-  let recs=DB.records.filter(r=>ids.has(r.courseId)&&(!f||r.courseId===f));
-  if(!isAdmin())recs=recs.filter(r=>{const c=getCourse(r.courseId);return c.type==='theory'||gIds(c,r.group).includes(SESSION.id)});
-  recs.sort((a,b)=>b.date.localeCompare(a.date)||(b.savedAt||0)-(a.savedAt||0));
+  const cs=myCourses(),ids=new Set(cs.map(c=>c.id)),f=UI.sess.course,M={};
+  const slot=(d,cid,g)=>{const c=getCourse(cid),gg=c&&c.type==='practical'?(g||''):'',k=d+'|'+cid+'|'+gg;return M[k]=M[k]||{date:d,courseId:cid,group:gg,rec:null,gr:{},by:'',at:0}};
+  DB.records.filter(r=>ids.has(r.courseId)&&(!f||r.courseId===f)).forEach(r=>{
+    const c=getCourse(r.courseId);
+    if(!isAdmin()&&c.type!=='theory'&&!gIds(c,r.group).includes(SESSION.id))return;
+    const o=slot(r.date,r.courseId,r.group);o.rec=r;if((r.savedAt||0)>=o.at){o.at=r.savedAt||0;o.by=r.savedBy||o.by}
+  });
+  liveGrades().forEach(g=>{
+    if(!GT.some(x=>x[0]===g.type)||!ids.has(g.courseId)||(f&&g.courseId!==f)||!/^\d{4}-\d{2}-\d{2}$/.test(g.date))return;
+    const c=getCourse(g.courseId),s=getStudent(g.sid);if(!c||!s)return;
+    if(!isAdmin()&&c.type==='practical'&&!gIds(c,s.group).includes(SESSION.id))return;
+    const o=slot(g.date,g.courseId,s.group);o.gr[g.type]=(o.gr[g.type]||0)+1;
+    if((g.savedAt||0)>=o.at){o.at=g.savedAt||0;o.by=g.savedBy||o.by}
+  });
+  const rows=Object.values(M).sort((a,b)=>b.date.localeCompare(a.date)||a.courseId.localeCompare(b.courseId)||a.group.localeCompare(b.group));
+  const GI={seminar:'🎤',quiz:'📝',assignment:'📎',report:'📄'};
+  const acts=o=>{
+    let h='';
+    if(o.rec)h+='<span class="badge ok">✍️ غیاب</span> ';
+    GT.forEach(([k,n])=>{if(o.gr[k])h+='<span class="badge lv">'+GI[k]+' '+n+' · '+o.gr[k]+' نمرە</span> '});
+    return h;
+  };
+  const dayCnt={};rows.forEach(o=>{dayCnt[o.date]=(dayCnt[o.date]||0)+1});
   return '<div class="card no-print"><label style="margin:0">وانە<select data-chg="sess"><option value="">هەموو وانەکان</option>'+cs.map(c=>'<option value="'+c.id+'"'+(c.id===f?' selected':'')+'>'+esc(c.name)+'</option>').join('')+'</select></label></div>'+
-  '<div class="card tbl"><table><thead><tr><th>بەروار</th><th>ڕۆژ</th><th>وانە</th><th>گروپ</th><th>مامۆستا</th><th>غایب</th><th>تۆمارکەر</th><th class="no-print"></th></tr></thead><tbody>'+
-  (recs.slice(0,500).map(r=>{const c=getCourse(r.courseId);return '<tr><td dir="ltr" style="text-align:right">'+r.date+'</td><td>'+dayName(r.date)+'</td><td>'+esc(c.name)+'<small>'+typeName(c.type)+'</small></td><td>'+esc(r.group||'—')+'</td><td>'+esc(teacherOf(c,r.group))+'</td><td><b>'+r.absent.length+'</b></td><td>'+esc(r.savedBy||'')+'</td><td class="no-print"><button class="btn sm sec" data-act="openSess" data-c="'+r.courseId+'" data-g="'+esc(r.group||'')+'" data-d="'+r.date+'">کردنەوە / دەستکاری</button></td></tr>'}).join('')||'<tr><td colspan="8" class="empty">هێشتا هیچ غیابێک تۆمار نەکراوە</td></tr>')+'</tbody></table></div>';
+  '<div class="card tbl"><table><thead><tr><th>بەروار</th><th>ڕۆژ</th><th>وانە</th><th>گروپ</th><th>مامۆستا</th><th>ئەوەی ئەنجامدراوە</th><th>غایب</th><th>تۆمارکەر</th><th class="no-print"></th></tr></thead><tbody>'+
+  (rows.slice(0,500).map(o=>{const c=getCourse(o.courseId);
+    const btn=o.rec?'<button class="btn sm sec" data-act="openSess" data-c="'+o.courseId+'" data-g="'+esc(o.group)+'" data-d="'+o.date+'">کردنەوە / دەستکاری</button>':'';
+    const gk2=Object.keys(o.gr)[0],btn2=gk2?'<button class="btn sm sec" data-act="openGr" data-c="'+o.courseId+'" data-g="'+esc(o.group)+'" data-d="'+o.date+'" data-t="'+gk2+'">نمرەکان</button>':'';
+    return '<tr><td dir="ltr" style="text-align:right">'+o.date+'</td><td>'+dayName(o.date)+'</td><td>'+esc(c.name)+'<small>'+typeName(c.type)+'</small></td><td>'+esc(o.group||'—')+'</td><td>'+esc(teacherOf(c,o.group))+'</td><td>'+acts(o)+'</td><td>'+(o.rec?'<b>'+o.rec.absent.length+'</b>':'—')+'</td><td>'+esc(o.by)+'</td><td class="no-print">'+btn+' '+btn2+'</td></tr>'}).join('')||'<tr><td colspan="9" class="empty">هێشتا هیچ چالاکییەک تۆمار نەکراوە</td></tr>')+'</tbody></table></div>';
 }
 
 /* ---------- مامۆستایان ---------- */
@@ -760,6 +783,7 @@ ACTS.saveAtt=()=>{
   logAct('att',c.name+(rec.group?' — گروپ '+rec.group:'')+' — بەرواری '+rec.date+' — '+rec.absent.length+' غایب لە '+A.list.length);
   save();A.dirty=false;A.loaded=true;toast('غیابەکان پاشەکەوت کران ✓ ('+rec.absent.length+' غایب)');render();
 };
+ACTS.openGr=a=>{UI.gr={courseId:a.dataset.c,group:a.dataset.g,type:a.dataset.t,date:a.dataset.d,vals:{},key:null,dirty:false};UI.tab='grades';render()};
 ACTS.openSess=a=>{UI.att={courseId:a.dataset.c,group:a.dataset.g,date:a.dataset.d,absent:new Set(),loaded:false,key:null,dirty:false};UI.tab='attend';render()};
 CHG.sess=el=>{UI.sess.course=el.value;render()};
 
