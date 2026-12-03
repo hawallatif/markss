@@ -189,6 +189,7 @@ const getTeacher=id=>DB.teachers.find(t=>t.id===id);
 const getStudent=id=>DB.students.find(t=>t.id===id);
 /* قۆناغی سەرەکی = s.stage / s.group ؛ وانەی زیادە لە قۆناغەکانی تر = s.extra (لیستی id) و s.xg[id] = گروپی پراکتیکی */
 const inCourse=(s,c)=>String(s.stage)===String(c.stage)||(s.extra||[]).includes(c.id);
+const xtag=(s,c)=>(c&&String(s.stage)!==String(c.stage))?' <span class="badge lv" title="ئەم خوێندکارە لە قۆناغێکی ترە و ئەم وانەیەی وەک وانەی لاوەکی وەرگرتووە">↗ '+stageName(s.stage)+' — لاوەکی</span>':'';
 const sg=(s,c)=>String(s.stage)===String(c.stage)?(s.group||''):((s.xg||{})[c.id]||'');
 const isAdmin=()=>SESSION&&SESSION.role==='admin';
 const isDefaultAdmin=()=>DB.admin&&DB.admin.username==='admin'&&DB.admin.pw==='cb90ff4862b8cd6e250d612464931a44f2ee76b5944215f1f21cd939a766c0cc';
@@ -352,7 +353,7 @@ function render(){
 /* ---------- سەرەتا ---------- */
 function homeBody(){
   const HS=UI.hStage||'',rows=homeRows().filter(r=>!HS||String(r.s.stage)===String(HS)),w=rows.filter(r=>r.st==='warn'),f=rows.filter(r=>r.st==='fail');
-  const lst=(a,t)=>a.length?'<div class="card tbl"><table><thead><tr><th colspan="4">'+t+' ('+a.length+')</th></tr></thead><tbody>'+a.slice(0,(UI.hAll&&UI.hAll[t])?a.length:8).map(r=>'<tr class="clk" data-act="detail" data-sid="'+r.s.id+'" data-cid="'+r.c.id+'"><td>'+esc(r.s.name)+'</td><td>'+esc(r.c.name)+'</td><td>'+(r.parts.length>1?r.parts.map(p=>'<small>'+typeName(p.c.type)+' '+p.a*DB.settings.pct+'%</small>').join(' + '):r.a+' غیاب')+'</td><td><b>'+r.pct+'%</b></td></tr>').join('')+(a.length>8?'<tr class="no-print"><td colspan="4" style="text-align:center"><button class="btn sm" data-act="hAll" data-k="'+esc(t)+'">'+((UI.hAll&&UI.hAll[t])?'⬆️ کەمکردنەوە':'⬇️ بینینی هەمووی ('+a.length+')')+'</button></td></tr>':'')+'</tbody></table></div>':'';
+  const lst=(a,t)=>a.length?'<div class="card tbl"><table><thead><tr><th colspan="4">'+t+' ('+a.length+')</th></tr></thead><tbody>'+a.slice(0,(UI.hAll&&UI.hAll[t])?a.length:8).map(r=>'<tr class="clk" data-act="detail" data-sid="'+r.s.id+'" data-cid="'+r.c.id+'"><td>'+esc(r.s.name)+xtag(r.s,r.c)+'</td><td>'+esc(r.c.name)+'</td><td>'+(r.parts.length>1?r.parts.map(p=>'<small>'+typeName(p.c.type)+' '+p.a*DB.settings.pct+'%</small>').join(' + '):r.a+' غیاب')+'</td><td><b>'+r.pct+'%</b></td></tr>').join('')+(a.length>8?'<tr class="no-print"><td colspan="4" style="text-align:center"><button class="btn sm" data-act="hAll" data-k="'+esc(t)+'">'+((UI.hAll&&UI.hAll[t])?'⬆️ کەمکردنەوە':'⬇️ بینینی هەمووی ('+a.length+')')+'</button></td></tr>':'')+'</tbody></table></div>':'';
   const pl=allLeaves().filter(l=>lvSt(l)==='pending').length;
   return (pl?'<div class="alert">🏖️ '+pl+' داوای مۆڵەت چاوەڕێی بڕیاری تۆیە. <button class="btn sm pri" onclick="UI.tab=\'leaves\';UI.lv={from:\'\',to:\'\',q:\'\',st:\'pending\'};render()">بینین</button></div>':'')+(isDefaultAdmin()?'<div class="alert">⚠️ پاسۆردی سەرۆکی بەش هێشتا ئەوەی سەرەتاییە. لە «ڕێکخستن و داتا» بیگۆڕە.</div>':'')+
   '<div class="stats"><div class="stat"><b>'+DB.students.length+'</b>خوێندکار</div><div class="stat"><b>'+DB.teachers.length+'</b>مامۆستا</div><div class="stat"><b>'+DB.courses.length+'</b>وانە</div><div class="stat"><b>'+DB.records.length+'</b>جاری غیاب تۆمارکراو</div><div class="stat warn"><b>'+w.length+'</b>ئاگادارکراوە</div><div class="stat fail"><b>'+f.length+'</b>کەوتوو</div></div>'+
@@ -365,7 +366,7 @@ function homeBody(){
 /* ---------- وەرگرتنی غیاب ---------- */
 function attRow(s,i){
   const A=UI.att,ab=A.absent.has(s.id),tot=(A.prev[s.id]||0)+(ab?1:0),st=status(tot);
-  return '<tr class="'+(ab?'abs':'')+'" data-sid="'+s.id+'"><td class="n">'+(i+1)+'</td><td class="nm">'+esc(s.name)+leaveTag(s)+'</td><td class="mut">'+esc(s.code)+'</td><td><span class="badge '+st+'">'+tot+' غیاب · '+tot*DB.settings.pct+'%</span></td><td><button type="button" class="tg '+(ab?'a':'p')+'" data-act="tog">'+(ab?'غایب':'ئامادە')+'</button></td></tr>';
+  return '<tr class="'+(ab?'abs':'')+'" data-sid="'+s.id+'"><td class="n">'+(i+1)+'</td><td class="nm">'+esc(s.name)+xtag(s,getCourse(A.courseId))+leaveTag(s)+'</td><td class="mut">'+esc(s.code)+'</td><td><span class="badge '+st+'">'+tot+' غیاب · '+tot*DB.settings.pct+'%</span></td><td><button type="button" class="tg '+(ab?'a':'p')+'" data-act="tog">'+(ab?'غایب':'ئامادە')+'</button></td></tr>';
 }
 function attSummary(){
   const A=UI.att;if(!A||!A.list)return;
@@ -405,7 +406,7 @@ function repOut(rows){
   const w=rows.filter(r=>r.st==='warn').length,f=rows.filter(r=>r.st==='fail').length;
   return '<div class="chips"><span class="chip">ڕیزەکان: <b>'+rows.length+'</b></span><span class="chip warn">ئاگادارکراوە: <b>'+w+'</b></span><span class="chip fail">کەوتوو: <b>'+f+'</b></span></div>'+
   '<div class="card tbl"><table><thead><tr><th>#</th><th>ناوی خوێندکار</th><th>کۆد</th><th>قۆناغ</th><th>گروپ</th><th>وانە</th><th>غیاب</th><th>ڕێژە</th><th>دۆخ</th></tr></thead><tbody>'+
-  (rows.map((r,i)=>'<tr class="clk" data-act="detail" data-sid="'+r.s.id+'" data-cid="'+r.c.id+'"><td class="n">'+(i+1)+'</td><td class="nm">'+esc(r.s.name)+'</td><td>'+esc(r.s.code)+'</td><td>'+r.s.stage+'</td><td>'+esc(r.s.group||'—')+'</td><td>'+esc(r.c.name)+'<small>'+typeName(r.c.type)+'</small></td><td><b>'+r.a+'</b></td><td>'+r.pct+'%</td><td><span class="badge '+r.st+'">'+STL[r.st]+'</span></td></tr>').join('')||'<tr><td colspan="9" class="empty">هیچ ئەنجامێک نییە</td></tr>')+'</tbody></table></div>';
+  (rows.map((r,i)=>'<tr class="clk" data-act="detail" data-sid="'+r.s.id+'" data-cid="'+r.c.id+'"><td class="n">'+(i+1)+'</td><td class="nm">'+esc(r.s.name)+xtag(r.s,r.c)+'</td><td>'+esc(r.s.code)+'</td><td>'+r.s.stage+'</td><td>'+esc(r.s.group||'—')+'</td><td>'+esc(r.c.name)+'<small>'+typeName(r.c.type)+'</small></td><td><b>'+r.a+'</b></td><td>'+r.pct+'%</td><td><span class="badge '+r.st+'">'+STL[r.st]+'</span></td></tr>').join('')||'<tr><td colspan="9" class="empty">هیچ ئەنجامێک نییە</td></tr>')+'</tbody></table></div>';
 }
 function reportBody(){
   const R=UI.rep,cs=myCourses().filter(c=>!R.stage||String(c.stage)===String(R.stage));
@@ -542,7 +543,7 @@ function gMeanText(sid){
 }
 function gRow(s,i){
   const G=UI.gr,v=G.vals[s.id],lv=leaveOn(s,G.date);
-  return '<tr'+(lv?' style="opacity:.75"':'')+'><td class="n">'+(i+1)+'</td><td class="nm">'+esc(s.name)+'</td><td class="mut">'+esc(s.code)+'</td>'+
+  return '<tr'+(lv?' style="opacity:.75"':'')+'><td class="n">'+(i+1)+'</td><td class="nm">'+esc(s.name)+xtag(s,getCourse(G.courseId))+'</td><td class="mut">'+esc(s.code)+'</td>'+
   '<td><input class="gin" type="number" step="any" min="0" inputmode="decimal" dir="ltr" data-part="gr" data-sid="'+s.id+'" value="'+esc(v==null?'':v)+'"'+(lv?' disabled':'')+'>'+(lv?' <span class="badge lv" title="'+esc(lv.reason||'')+'">🏖️ مۆڵەت — نمرە ناخرێتە ژوورەوە</span>':'')+'</td>'+
   '<td class="mut">'+(G.prev[s.id]||[]).length+' نمرەی پێشوو</td><td class="mcell"><b id="gm-'+s.id+'">'+gMeanText(s.id)+'</b></td></tr>';
 }
@@ -588,7 +589,7 @@ function gCell(a){return a&&a.length?'<b>'+num(meanOf(a))+'</b><small>'+a.length
 function gsumOut(rows){
   return '<div class="chips"><span class="chip">ڕیزەکان: <b>'+rows.length+'</b></span></div>'+
   '<div class="card tbl"><table><thead><tr><th>#</th><th>ناوی خوێندکار</th><th>کۆد</th><th>قۆناغ</th><th>گروپ</th><th>وانە</th>'+GT.map(t=>'<th>'+t[1]+'<br><small>mean</small></th>').join('')+'</tr></thead><tbody>'+
-  (rows.map((r,i)=>'<tr class="clk" data-act="gdetail" data-sid="'+r.s.id+'" data-cid="'+r.c.id+'"><td class="n">'+(i+1)+'</td><td class="nm">'+esc(r.s.name)+'</td><td>'+esc(r.s.code)+'</td><td>'+r.s.stage+'</td><td>'+esc(r.s.group||'—')+'</td><td>'+esc(r.c.name)+'<small>'+typeName(r.c.type)+'</small></td>'+GT.map(t=>'<td class="mcell">'+gCell(r.o[t[0]])+'</td>').join('')+'</tr>').join('')||'<tr><td colspan="10" class="empty">هیچ ئەنجامێک نییە</td></tr>')+'</tbody></table></div>';
+  (rows.map((r,i)=>'<tr class="clk" data-act="gdetail" data-sid="'+r.s.id+'" data-cid="'+r.c.id+'"><td class="n">'+(i+1)+'</td><td class="nm">'+esc(r.s.name)+xtag(r.s,r.c)+'</td><td>'+esc(r.s.code)+'</td><td>'+r.s.stage+'</td><td>'+esc(r.s.group||'—')+'</td><td>'+esc(r.c.name)+'<small>'+typeName(r.c.type)+'</small></td>'+GT.map(t=>'<td class="mcell">'+gCell(r.o[t[0]])+'</td>').join('')+'</tr>').join('')||'<tr><td colspan="10" class="empty">هیچ ئەنجامێک نییە</td></tr>')+'</tbody></table></div>';
 }
 function gsumBody(){
   const R=UI.gsm,cs=myCourses().filter(c=>!R.stage||String(c.stage)===String(R.stage));
@@ -1102,7 +1103,7 @@ function mvText(raw){
 }
 function mRow(s,i){
   const G=UI.md,v=G.vals[s.id];
-  return '<tr><td class="n">'+(i+1)+'</td><td class="nm">'+esc(s.name)+'</td><td class="mut">'+esc(s.code)+'</td>'+
+  return '<tr><td class="n">'+(i+1)+'</td><td class="nm">'+esc(s.name)+xtag(s,getCourse(G.courseId))+'</td><td class="mut">'+esc(s.code)+'</td>'+
   '<td><input class="gin" type="number" step="any" min="0" max="'+G.scale+'" inputmode="decimal" dir="ltr" data-part="md" data-sid="'+s.id+'" value="'+esc(v==null?'':v)+'"></td>'+
   '<td class="mcell" id="mv-'+s.id+'">'+mvText(v)+'</td></tr>';
 }
@@ -1236,7 +1237,7 @@ function finalOut(rows){
   const avg=rows.length?r2(rows.reduce((t,r)=>t+(r.comb!=null?r.comb:r.total),0)/rows.length):0,inc=rows.filter(r=>r.miss.length||r.combMiss).length;
   return '<div class="chips"><span class="chip">ڕیزەکان: <b>'+rows.length+'</b></span><span class="chip ok">ناوەندی کۆی گشتی: <b>'+num(avg)+' / '+num(C.total)+'</b></span><span class="chip warn">ناتەواو: <b>'+inc+'</b></span></div>'+
   '<div class="card tbl"><table><thead><tr><th>#</th><th>ناوی خوێندکار</th><th>کۆد</th><th>قۆناغ</th><th>گروپ</th><th>وانە</th>'+keys.map(k=>'<th>'+k[1]+'</th>').join('')+'<th>کۆی ئەم وانەیە</th>'+(hasComb?'<th>کۆی تیۆری + پراکتیکی<br><small>لە '+num(C.total)+'</small></th>':'')+'<th>دۆخ</th></tr></thead><tbody>'+
-  (rows.map((r,i)=>'<tr class="clk" data-act="fdetail" data-sid="'+r.s.id+'" data-cid="'+r.c.id+'"><td class="n">'+(i+1)+'</td><td class="nm">'+esc(r.s.name)+'</td><td>'+esc(r.s.code)+'</td><td>'+r.s.stage+'</td><td>'+esc(r.s.group||'—')+'</td><td>'+esc(r.c.name)+'<small>'+typeName(r.c.type)+'</small></td>'+keys.map(k=>partCell(r.parts.find(p=>p.k===k[0]))).join('')+
+  (rows.map((r,i)=>'<tr class="clk" data-act="fdetail" data-sid="'+r.s.id+'" data-cid="'+r.c.id+'"><td class="n">'+(i+1)+'</td><td class="nm">'+esc(r.s.name)+xtag(r.s,r.c)+'</td><td>'+esc(r.s.code)+'</td><td>'+r.s.stage+'</td><td>'+esc(r.s.group||'—')+'</td><td>'+esc(r.c.name)+'<small>'+typeName(r.c.type)+'</small></td>'+keys.map(k=>partCell(r.parts.find(p=>p.k===k[0]))).join('')+
     '<td class="mcell"><span class="tot">'+num(r.total)+'</span><small>لە '+num(r.max)+'</small></td>'+(hasComb?'<td class="mcell">'+(r.comb!=null?'<span class="tot">'+num(r.comb)+'</span><small>لە '+num(r.combMax)+'</small>':'<span class="mut">—</span>')+'</td>':'')+'<td>'+finalStatus(r)+'</td></tr>').join('')||'<tr><td colspan="'+(8+keys.length+(hasComb?1:0))+'" class="empty">هیچ ئەنجامێک نییە</td></tr>')+'</tbody></table></div>';
 }
 const gcNum=(form,n)=>{const v=parseFloat(String(form.elements[n].value).replace(',','.'));return isNaN(v)?0:v};
