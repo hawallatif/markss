@@ -36,7 +36,7 @@ table{width:100%;border-collapse:collapse}
 th{background:#f8fafc;text-align:right;padding:10px;font-size:13px;color:var(--mut);border-bottom:1px solid var(--bd);white-space:nowrap}
 td{padding:9px 10px;border-bottom:1px solid var(--bd)}
 td small{display:block;color:var(--mut);font-size:12px}
-tr.abs{background:#fef2f2}.clk{cursor:pointer}.clk:hover{background:#f0fdfa}
+tr.abs,tr.fl{background:#fef2f2}.tot.low{color:#b91c1c}.fl .mcell .tot{color:#b91c1c}.clk{cursor:pointer}.clk:hover{background:#f0fdfa}
 td.n{width:44px;color:var(--mut)}td.nm{font-weight:600}
 .badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12.5px;white-space:nowrap}
 .badge.ok{background:#dcfce7;color:#166534}.badge.warn{background:#fef3c7;color:#92400e}.badge.fail{background:#fee2e2;color:#991b1b}
@@ -1224,8 +1224,12 @@ function partCell(p){
   if(p.val==null)return '<td class="mcell"><span class="mut">—</span><small>لە '+num(p.w)+'</small></td>';
   return '<td class="mcell"><b>'+num(p.val)+'</b><small>'+partNote(p)+'</small><small>لە '+num(p.w)+'</small></td>';
 }
+const failMark=()=>{const v=DB.settings&&DB.settings.failMark;return v===null?null:(v>=0?+v:25)};
+const effFinal=r=>r.comb!=null?r.comb:r.total;
+const isLow=r=>{const m=failMark();return m!=null&&effFinal(r)<m};
 function finalStatus(r){
   let h='';
+  if(isLow(r))h+='<span class="badge fail" title="کۆی نمرە لە '+num(failMark())+' کەمترە">کەوتوو (نمرە)</span> ';
   if(r.st==='fail')h+='<span class="badge fail">کەوتوو (غیاب)</span> ';
   else if(r.st==='warn')h+='<span class="badge warn">ئاگادارکراوەتەوە</span> ';
   if(r.miss.length)h+='<span class="badge warn" title="نمرەی نەدراو: '+esc(r.miss.join('، '))+'">ناتەواو</span>';
@@ -1235,9 +1239,9 @@ const FKEYS=[['mid','میدتێرم']].concat(GT.map(t=>[t[0],t[1]]),[['att','غ
 function finalOut(rows){
   const C=GCfg(),keys=FKEYS.filter(k=>rows.some(r=>r.parts.some(p=>p.k===k[0]))),hasComb=rows.some(r=>r.comb!=null);
   const avg=rows.length?r2(rows.reduce((t,r)=>t+(r.comb!=null?r.comb:r.total),0)/rows.length):0,inc=rows.filter(r=>r.miss.length||r.combMiss).length;
-  return '<div class="chips"><span class="chip">ڕیزەکان: <b>'+rows.length+'</b></span><span class="chip ok">ناوەندی کۆی گشتی: <b>'+num(avg)+' / '+num(C.total)+'</b></span><span class="chip warn">ناتەواو: <b>'+inc+'</b></span></div>'+
+  return '<div class="chips"><span class="chip">ڕیزەکان: <b>'+rows.length+'</b></span><span class="chip ok">ناوەندی کۆی گشتی: <b>'+num(avg)+' / '+num(C.total)+'</b></span><span class="chip warn">ناتەواو: <b>'+inc+'</b></span>'+(failMark()!=null?'<span class="chip fail">کەمتر لە '+num(failMark())+': <b>'+rows.filter(isLow).length+'</b></span>':'')+'</div>'+
   '<div class="card tbl"><table><thead><tr><th>#</th><th>ناوی خوێندکار</th><th>کۆد</th><th>قۆناغ</th><th>گروپ</th><th>وانە</th>'+keys.map(k=>'<th>'+k[1]+'</th>').join('')+'<th>کۆی ئەم وانەیە</th>'+(hasComb?'<th>کۆی تیۆری + پراکتیکی<br><small>لە '+num(C.total)+'</small></th>':'')+'<th>دۆخ</th></tr></thead><tbody>'+
-  (rows.map((r,i)=>'<tr class="clk" data-act="fdetail" data-sid="'+r.s.id+'" data-cid="'+r.c.id+'"><td class="n">'+(i+1)+'</td><td class="nm">'+esc(r.s.name)+xtag(r.s,r.c)+'</td><td>'+esc(r.s.code)+'</td><td>'+r.s.stage+'</td><td>'+esc(r.s.group||'—')+'</td><td>'+esc(r.c.name)+'<small>'+typeName(r.c.type)+'</small></td>'+keys.map(k=>partCell(r.parts.find(p=>p.k===k[0]))).join('')+
+  (rows.map((r,i)=>'<tr class="clk'+(isLow(r)?' fl':'')+'" data-act="fdetail" data-sid="'+r.s.id+'" data-cid="'+r.c.id+'"><td class="n">'+(i+1)+'</td><td class="nm">'+esc(r.s.name)+xtag(r.s,r.c)+'</td><td>'+esc(r.s.code)+'</td><td>'+r.s.stage+'</td><td>'+esc(r.s.group||'—')+'</td><td>'+esc(r.c.name)+'<small>'+typeName(r.c.type)+'</small></td>'+keys.map(k=>partCell(r.parts.find(p=>p.k===k[0]))).join('')+
     '<td class="mcell"><span class="tot">'+num(r.total)+'</span><small>لە '+num(r.max)+'</small></td>'+(hasComb?'<td class="mcell">'+(r.comb!=null?'<span class="tot">'+num(r.comb)+'</span><small>لە '+num(r.combMax)+'</small>':'<span class="mut">—</span>')+'</td>':'')+'<td>'+finalStatus(r)+'</td></tr>').join('')||'<tr><td colspan="'+(8+keys.length+(hasComb?1:0))+'" class="empty">هیچ ئەنجامێک نییە</td></tr>')+'</tbody></table></div>';
 }
 const gcNum=(form,n)=>{const v=parseFloat(String(form.elements[n].value).replace(',','.'));return isNaN(v)?0:v};
@@ -1266,6 +1270,19 @@ function showFinalCard(C){
   '<div class="hint">'+(on?'🟢 ئێستا خوێندکاران نمرەی کۆتایی هەر وانەیەک (و کۆی تیۆری + پراکتیکی) لە پۆرتاڵی خۆیان دەبینن.':'🔴 ئێستا نمرەی کۆتایی بۆ خوێندکاران شاراوەیە. تەنها غیاب و نمرەی چالاکییەکان دەبینن.')+'</div></div>';
 }
 CHG.showfinal=el=>{DB.settings.showFinal=!!el.checked;logAct('cfg','نمرەی کۆتایی بۆ خوێندکار: '+(el.checked?'پیشاندان':'شاردنەوە'));cfg();toast(el.checked?'خوێندکاران نمرەی کۆتایی دەبینن ✓':'نمرەی کۆتایی بۆ خوێندکاران شاردرایەوە ✓');render()};
+function failMarkCard(){
+  const m=failMark();
+  if(!isAdmin())return m!=null?'<div class="card no-print"><div class="chips" style="margin:0"><span class="chip fail">نمرەی کەوتن: <b>'+num(m)+'</b></span></div></div>':'';
+  return '<div class="card no-print"><form data-form="failmark" class="row" style="align-items:flex-end"><label>🔴 نمرەی کەوتن (ئارەزوومەندانە)<input name="fm" type="number" step="any" min="0" dir="ltr" value="'+(m==null?'':m)+'" placeholder="بەتاڵ = ڕەنگ نەکرێت" style="width:150px"></label><button class="btn pri">پاشەکەوتکردن</button><button type="button" class="btn" data-act="fmDef">٢٥ (بنەڕەتی)</button></form>'+
+  '<div class="hint">هەر نمرەیەکی کۆتایی لە ئەم ژمارەیە کەمتر بێت (کۆی ئەم وانەیە، یان کۆی تیۆری + پراکتیکی ئەگەر هەبێت) بە سوور ڕەنگ دەکرێت. بەتاڵی بهێڵەوە ئەگەر نایەوێت ڕەنگ بکرێت.</div></div>';
+}
+FORMS.failmark=f=>{
+  const t=String(f.elements.fm.value).trim().replace(',','.');
+  if(t===''){DB.settings.failMark=null}
+  else{const v=Number(t);if(!(v>=0)){toast('نمرەی کەوتن دەبێت ژمارەیەکی دروست بێت',true);return}DB.settings.failMark=v}
+  logAct('cfg','نمرەی کەوتن: '+(DB.settings.failMark==null?'ڕەنگ نەکرێت':DB.settings.failMark));cfg();toast('پاشەکەوت کرا ✓');render();
+};
+ACTS.fmDef=()=>{delete DB.settings.failMark;cfg();render()};
 function finalBody(){
   const R=UI.fn,C=GCfg(),cs=myCourses().filter(c=>!R.stage||String(c.stage)===String(R.stage));
   if(R.course&&!cs.some(c=>c.id===R.course))R.course='';
@@ -1279,6 +1296,7 @@ function finalBody(){
   const ps=k=>{const P=C.p[k];return 'میدتێرم '+num(P.mid)+GT.filter(t=>P.acts[t[0]].w>0).map(t=>' + '+t[1]+' '+num(P.acts[t[0]].w)).join('')+' + غیابات '+num(P.att)};
   setTimeout(()=>{const f=$('form[data-form="gcfg"]'),el=$('#gc-sum');if(f&&el)el.innerHTML=gcSumHtml(f)},0);
   return '<div class="print-only"><h2>'+esc(DB.settings.college)+' — '+esc(DB.settings.title)+'</h2><div>نمرەی کۆتایی ('+num(C.total)+') — '+today()+'</div></div>'+
+  failMarkCard()+
   (bad?'<div class="alert no-print">⚠️ دابەشکردنی نمرەکان تەواو نییە:<br>'+errs.join('<br>')+'<br>'+(isAdmin()?'لە خوارەوە ڕێکی بخە.':'داوا لە سەرۆکی بەش بکە ڕێکی بخات.')+'</div>':'')+
   (isAdmin()&&warns.length?'<div class="alert no-print">'+warns.map(esc).join('<br>')+'</div>':'')+
   (isAdmin()?showFinalCard(C)+cfgCard(C,bad):'<div class="card no-print"><div class="chips" style="margin:0"><span class="chip">تەنها تیۆری: <b>'+ps('solo')+'</b></span><span class="chip">تیۆری: <b>'+ps('theory')+'</b></span><span class="chip">پراکتیکی: <b>'+ps('practical')+'</b></span></div></div>')+
