@@ -333,7 +333,7 @@ function studentReport(s){
   }).join('');
   return '<section class="card"><h3>'+esc(s.name)+'</h3><div class="mut">'+stageName(s.stage)+(s.group?' — گروپ '+esc(s.group):'')+'</div></section>'+(cards||'<div class="card empty">هێشتا هیچ وانەیەک بۆ ئەم قۆناغە دیاری نەکراوە.</div>');
 }
-const ADMIN_TABS=[['home','🏠 سەرەتا'],['attend','✍️ وەرگرتنی غیاب'],['grades','📝 نمرەدانان'],['mid','🧪 نمرەی میدتێرم'],['final','🎯 نمرەی کۆتایی'],['leaves','🏖️ مۆڵەتەکان'],['sessions','🗓️ تۆماری ڕۆژانە'],['activity','🕵️ چالاکییەکان'],['teachers','👩‍🏫 مامۆستایان'],['students','🎓 خوێندکاران'],['courses','📚 وانەکان'],['wipe','🗑️ سڕینەوەی داتا'],['settings','⚙️ ڕێکخستن و داتا']];
+const ADMIN_TABS=[['home','🏠 سەرەتا'],['attend','✍️ وەرگرتنی غیاب'],['grades','📝 نمرەدانان'],['mid','🧪 نمرەی میدتێرم'],['final','🎯 نمرەی کۆتایی'],['failed','❌ کەوتووان'],['leaves','🏖️ مۆڵەتەکان'],['sessions','🗓️ تۆماری ڕۆژانە'],['activity','🕵️ چالاکییەکان'],['teachers','👩‍🏫 مامۆستایان'],['students','🎓 خوێندکاران'],['courses','📚 وانەکان'],['wipe','🗑️ سڕینەوەی داتا'],['settings','⚙️ ڕێکخستن و داتا']];
 const TEACH_TABS=[['attend','✍️ وەرگرتنی غیاب'],['report','📊 ڕاپۆرتی وانەکانم'],['grades','📝 نمرەدانان'],['gsum','🏅 کۆی نمرەکان'],['mid','🧪 نمرەی میدتێرم'],['final','🎯 نمرەی کۆتایی'],['leaves','🏖️ مۆڵەتەکان'],['sessions','🗓️ تۆمارەکانم'],['data','💾 ناردنی غیابات']];
 function shell(tabs){
   if(ONLINE)tabs=tabs.filter(t=>t[0]!=='data');
@@ -518,7 +518,7 @@ function dataBody(){
   return '<div class="card"><h3>📤 ناردنی غیابات بۆ سەرۆکی بەش</h3><p>دوای وەرگرتنی غیاب، ئەم فایلە دابەزێنە و بیدە بە سەرۆکی بەش (واتس‌ئاپ، ئیمەیڵ، ...).</p><button class="btn pri" data-act="exTeacherJson">⬇️ دابەزاندنی فایلی غیابەکانم</button></div>'+
   '<div class="card"><h3>📥 وەرگرتنی داتای نوێ لە سەرۆکی بەش</h3><p>ئەگەر سەرۆکی بەش وانە یان خوێندکاری گۆڕی و فایلێکی نوێی ناردبوو، لێرە بیهێنە.</p><button class="btn" data-act="importMerge">هێنانی فایل</button></div>';
 }
-const BODY={wipe:wipeBody,activity:activityBody,grades:gradesBody,gsum:gsumBody,mid:midBody,final:finalBody,home:homeBody,attend:attendBody,report:reportBody,sessions:sessionsBody,leaves:leavesBody,teachers:teachersBody,students:studentsBody,courses:coursesBody,settings:settingsBody,data:dataBody};
+const BODY={failed:failedBody,wipe:wipeBody,activity:activityBody,grades:gradesBody,gsum:gsumBody,mid:midBody,final:finalBody,home:homeBody,attend:attendBody,report:reportBody,sessions:sessionsBody,leaves:leavesBody,teachers:teachersBody,students:studentsBody,courses:coursesBody,settings:settingsBody,data:dataBody};
 
 /* ================= نمرەکان ================= */
 const GT=[['seminar','سیمینار'],['quiz','کویز'],['assignment','ئەسایمێنت'],['report','ڕاپۆرت']];
@@ -1308,6 +1308,58 @@ function finalBody(){
   '<div class="hint">هەموو نمرەکان خۆکارانە لە بەشەکانی تر دێن و کۆ دەکرێنەوە: <b>میدتێرم</b> (لە «نمرەی میدتێرم») + <b>چالاکییەکان</b> (mean ـی هەر جۆرێک لە «نمرەدانان») + <b>غیابات</b> (١ غیاب = '+C.attCut[0]+'% کەم دەکاتەوە، ٢ غیاب = '+C.attCut[1]+'%، ٣ غیاب یان زیاتر = '+C.attCut[2]+'% لە نمرەی غیاب). ئەگەر نمرەیەک نەدرابێت وەک ٠ هەژمار دەکرێت و «ناتەواو» پیشان دەدرێت. بۆ وانەی تیۆری+پراکتیکی، ستوونی «کۆی تیۆری + پراکتیکی» هەردوو بەشەکە کۆ دەکاتەوە. کلیک لەسەر ڕیزێک بکە بۆ بینینی هەژمارەکە.</div></div>'+
   '<div id="fn-out">'+finalOut(finalRows(R))+'</div>';
 }
+/* ---------- لیستی کەوتووان ---------- */
+function failedRows(F){
+  const q=(F.q||'').trim().toLowerCase(),M={},order=[];
+  finalRows({stage:F.stage,course:F.course,q:''}).forEach(r=>{
+    if(q&&!(r.s.name.toLowerCase().includes(q)||String(r.s.code).toLowerCase().includes(q)))return;
+    /* وانەی تیۆری و پراکتیکی هەمان وانە یەک ڕیز دەبن */
+    const pc=r.comb!=null?pairOf(r.c):null,th=pc?(r.c.type==='theory'?r.c:pc):r.c;
+    const k=r.s.id+'|'+th.id;
+    if(!M[k]){M[k]={s:r.s,c:th,th:null,pr:null,paired:!!pc};order.push(k)}
+    if(r.c.type==='practical'&&pc)M[k].pr=r;else M[k].th=r;
+  });
+  const out=[];
+  order.forEach(k=>{
+    const e=M[k],rs=[e.th,e.pr].filter(Boolean),rep=rs[0],why=[];
+    if(F.why!=='grade')rs.forEach(r=>{if(r.st==='fail')why.push('غیاب'+(e.paired?(r.c.type==='practical'?' لە پراکتیکی':' لە تیۆری'):'')+' ('+r.a+')')});
+    const tot=rep.comb!=null?rep.comb:rep.total;
+    if(F.why!=='abs'&&isLow(rep))why.push('نمرە ('+num(tot)+' < '+num(failMark())+')');
+    if(!why.length)return;
+    e.why=why;e.tot=tot;e.max=rep.comb!=null?rep.combMax:rep.max;e.miss=rs.some(r=>r.miss.length)||!!rep.combMiss;
+    out.push(e);
+  });
+  return out.sort((a,b)=>a.s.stage-b.s.stage||byName(a.c,b.c)||byName(a.s,b.s));
+}
+function failedOut(rows){
+  const stN={};rows.forEach(x=>{stN[x.s.stage]=(stN[x.s.stage]||0)+1});
+  const people=new Set(rows.map(x=>x.s.id)).size;
+  const parts=e=>e.paired?'<small>تیۆری '+(e.th?num(e.th.total):'—')+' + پراکتیکی '+(e.pr?num(e.pr.total):'—')+'</small>':'';
+  return '<div class="chips"><span class="chip fail">کەوتوو: <b>'+people+'</b> خوێندکار</span><span class="chip">ڕیزەکان (خوێندکار × وانە): <b>'+rows.length+'</b></span>'+Object.keys(stN).sort().map(k=>'<span class="chip">'+stageName(k)+': <b>'+stN[k]+'</b></span>').join('')+'</div>'+
+  '<div class="card tbl"><table><thead><tr><th>#</th><th>ناوی خوێندکار</th><th>کۆد</th><th>قۆناغ</th><th>گروپ</th><th>وانە</th><th>کۆی نمرە</th><th>هۆکار</th></tr></thead><tbody>'+
+  (rows.map((e,i)=>'<tr class="fl"><td class="n">'+(i+1)+'</td><td class="nm">'+esc(e.s.name)+xtag(e.s,e.c)+'</td><td>'+esc(e.s.code)+'</td><td>'+stageName(e.s.stage)+'</td><td>'+esc(sg(e.s,e.pr?e.pr.c:e.c)||'—')+'</td><td>'+esc(e.c.name)+'<small>'+(e.paired?'تیۆری + پراکتیکی':typeName(e.c.type))+'</small></td><td class="mcell"><span class="tot">'+num(e.tot)+'</span><small>لە '+num(e.max)+'</small>'+parts(e)+'</td><td>'+e.why.map(w=>'<span class="badge fail">'+esc(w)+'</span>').join(' ')+(e.miss?' <span class="badge warn">ناتەواو</span>':'')+'</td></tr>').join('')||'<tr><td colspan="8" class="empty">هیچ خوێندکارێکی کەوتوو نییە 🎉</td></tr>')+'</tbody></table></div>';
+}
+function failedBody(){
+  const F=UI.fl=UI.fl||{stage:'',course:'',q:'',why:''},cs=myCourses().filter(c=>!F.stage||String(c.stage)===String(F.stage));
+  if(F.course&&!cs.some(c=>c.id===F.course))F.course='';
+  const opt=(v,t,s)=>'<option value="'+v+'"'+(s===v?' selected':'')+'>'+t+'</option>',m=failMark();
+  return '<div class="print-only"><h2>'+esc(DB.settings.college)+' — '+esc(DB.settings.title)+'</h2><div>لیستی خوێندکارە کەوتووەکان — '+today()+'</div></div>'+
+  '<div class="card no-print"><div class="filters">'+
+  '<label>قۆناغ<select data-chg="fl" data-k="stage">'+stageOptions(F.stage,true)+'</select></label>'+
+  '<label>وانە<select data-chg="fl" data-k="course">'+opt('','هەموو وانەکان',F.course)+cs.map(c=>opt(c.id,esc(c.name)+' ('+typeName(c.type)+')',F.course)).join('')+'</select></label>'+
+  '<label>هۆکار<select data-chg="fl" data-k="why">'+opt('','هەموو',F.why)+opt('grade','بەهۆی نمرە',F.why)+opt('abs','بەهۆی غیاب',F.why)+'</select></label>'+
+  '<label>گەڕان<input data-part="fl" data-k="q" value="'+esc(F.q)+'" placeholder="ناو یان کۆد"></label></div>'+
+  '<div class="row"><button class="btn sec" data-act="flcsv">⬇️ دەرهێنان بۆ Excel (CSV)</button><button class="btn" data-act="print">🖨️ چاپکردن</button></div>'+
+  '<div class="hint">کەوتوو = ئەو خوێندکارەی بەهۆی <b>غیاب</b> کەوتووە ('+DB.settings.fail+' غیاب یان زیاتر)'+(m!=null?'، یان کۆی نمرەی کۆتایی وانەکەی لە <b>'+num(m)+'</b> کەمترە (لە تابی «نمرەی کۆتایی» دەتوانیت نمرەی کەوتن بگۆڕیت)':'. نمرەی کەوتن لە تابی «نمرەی کۆتایی» ناچالاکە، بۆیە تەنها غیاب هەژمار دەکرێت')+'. وانەیەک کە نمرەکانی هێشتا تەواو نەبوون «ناتەواو»ی لەسەرە.</div></div>'+
+  '<div id="fl-out">'+failedOut(failedRows(F))+'</div>';
+}
+CHG.fl=el=>{UI.fl[el.dataset.k]=el.value;if(el.dataset.k==='stage')UI.fl.course='';render()};
+INP.fl=el=>{UI.fl[el.dataset.k]=el.value;$('#fl-out').innerHTML=failedOut(failedRows(UI.fl))};
+ACTS.flcsv=()=>{
+  const rows=failedRows(UI.fl||{stage:'',course:'',q:'',why:''});
+  const out=[['#','ناوی خوێندکار','کۆد','قۆناغ','گروپ','وانە','جۆر','نمرەی تیۆری','نمرەی پراکتیکی','کۆی نمرە','لە','هۆکار']].concat(rows.map((e,i)=>[i+1,e.s.name,e.s.code,e.s.stage,sg(e.s,e.pr?e.pr.c:e.c),e.c.name,e.paired?'تیۆری + پراکتیکی':typeName(e.c.type),e.paired&&e.th?e.th.total:'',e.paired&&e.pr?e.pr.total:'',e.tot,e.max,e.why.join(' + ')]));
+  download('failed-students-'+stamp()+'.csv',toCSV(out),'text/csv;charset=utf-8');
+};
 CHG.fn=el=>{UI.fn[el.dataset.k]=el.value;if(el.dataset.k==='stage')UI.fn.course='';render()};
 INP.fn=el=>{UI.fn[el.dataset.k]=el.value;$('#fn-out').innerHTML=finalOut(finalRows(UI.fn))};
 INP.gcfg=el=>{const s=$('#gc-sum');if(s)s.innerHTML=gcSumHtml(el.form)};
