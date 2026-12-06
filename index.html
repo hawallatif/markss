@@ -321,7 +321,7 @@ function studentReport(s){
       if(paired&&c.type==='practical')fin='<div class="gbox"><div class="gb"><span class="mut">🎯 نمرەی کۆتایی</span><small>نمرەی کۆتایی تیۆری و پراکتیکی یەکخراوە — لە کارتی وانەی تیۆری ببینە</small></div></div>';
       else{
         let tot=r.total,max=r.max,miss=r.miss.slice();
-        if(paired){const o=calcRow(pc,s,FC,fctx);tot=r2(Math.min(FC.total,r.total+o.total));max=r2(Math.min(FC.total,r.max+o.max));miss=miss.concat(o.miss)}
+        if(paired){const o=calcRow(pc,s,FC,fctx);tot=combTot(FC,c,pc,r,o);max=combMaxOf(FC,c,pc,r,o);miss=miss.concat(o.miss)}
         fin='<div class="gbox"><div class="gb"><span class="mut">🎯 نمرەی کۆتایی'+(paired?' (تیۆری + پراکتیکی پێکەوە)':'')+'</span><b>'+num(tot)+' / '+num(max)+'</b>'+(miss.length?'<small>ناتەواو — نمرەی نەدراو: '+esc(miss.join('، '))+'</small>':'')+'</div></div>';
       }
     }
@@ -1069,7 +1069,14 @@ function GCfg(){
     P[k]={mid:x.mid!=null?+x.mid:d.mid,att:x.att!=null?+x.att:d.att,acts};
   });
   const ac=Array.isArray(u.attCut)&&u.attCut.length===3&&u.attCut.every(x=>x>=0&&x<=100)?u.attCut.map(Number):GC_DEF.attCut;
-  return {total:u.total>0?+u.total:50,rndMid:+u.rndMid||0,rndTot:+u.rndTot||0,attCut:ac,p:P};
+  const CO={};
+  Object.keys(u.c||{}).forEach(id=>{
+    const x=u.c[id];if(!x||!getCourse(id))return;
+    const acts={};
+    GT.forEach(t=>{const xa=(x.acts||{})[t[0]]||{},w=+xa.w>0?+xa.w:0,raw=xa.raw>0?+xa.raw:null;acts[t[0]]={w,raw:raw==null?w:raw,rawSet:raw!=null}});
+    CO[id]={mid:+x.mid>0?+x.mid:0,att:+x.att>0?+x.att:0,acts,custom:true};
+  });
+  return {total:u.total>0?+u.total:50,rndMid:+u.rndMid||0,rndTot:+u.rndTot||0,attCut:ac,p:P,c:CO};
 }
 const r2=n=>Math.round(n*100)/100;
 const rndTo=(v,st)=>st>0?Math.round(v/st)*st:v;
@@ -1080,6 +1087,9 @@ function gcErrors(C){
   if(Math.abs(d-C.total)>1e-9)e.push('وانەی تیۆری+پراکتیکی: کۆی تیۆری ('+num(profSum(C.p.theory))+') + پراکتیکی ('+num(profSum(C.p.practical))+') = '+num(d)+' و دەبێت '+num(C.total)+' بێت');
   return e;
 }
+const PFor=(C,c)=>C.c&&C.c[c.id]?C.c[c.id]:C.p[profOf(c)];
+const combTot=(C,a,b,ra,rb)=>(C.c&&(C.c[a.id]||C.c[b.id]))?r2(ra.total+rb.total):r2(Math.min(C.total,ra.total+rb.total));
+const combMaxOf=(C,a,b,ra,rb)=>(C.c&&(C.c[a.id]||C.c[b.id]))?r2(ra.max+rb.max):r2(Math.min(C.total,ra.max+rb.max));
 const profOf=c=>c.type==='practical'?'practical':(c.dual?'theory':'solo');
 function pairOf(c){
   const nm=x=>String(x.name).trim();
@@ -1115,7 +1125,7 @@ function midBody(){
   if(!courses.some(c=>c.id===G.courseId)){G.courseId=courses[0].id;G.group=''}
   const c=getCourse(G.courseId);let groups=[];
   if(c.type==='practical'){groups=myGroups(c);if(!groups.includes(G.group))G.group=groups[0]||''}else G.group='';
-  const P=C.p[profOf(c)];G.P=P;G.C=C;
+  const P=PFor(C,c);G.P=P;G.C=C;
   const list=c.type==='practical'&&!G.group?[]:courseStudents(c,G.group||null);
   const key=G.courseId+'|'+G.group;
   const cur={};
@@ -1183,7 +1193,7 @@ ACTS.saveMd=()=>{
 
 /* ---------- نمرەی کۆتایی ---------- */
 function calcRow(c,s,C,ctx){
-  const prof=profOf(c),P=C.p[prof],k=c.id+'|'+s.id,parts=[];
+  const prof=profOf(c),P=PFor(C,c),k=c.id+'|'+s.id,parts=[];
   if(P.mid>0){const p=ctx.mx[k];parts.push({k:'mid',label:'میدتێرم',w:P.mid,pct:p==null?null:p,val:p==null?null:midConv(p,P,C)})}
   GT.forEach(t=>{
     const a=P.acts[t[0]];if(!(a.w>0))return;
@@ -1207,7 +1217,7 @@ function finalRows(f){
       const r=calcRow(c,s,C,ctx);
       if(pc&&inCourse(s,pc)&&(pc.type!=='practical'||(pc.groupTeachers||{})[sg(s,pc)])){
         const o=calcRow(pc,s,C,ctx);
-        r.comb=r2(Math.min(C.total,r.total+o.total));r.combMax=r2(r.max+o.max);r.combMiss=o.miss.length>0;
+        r.comb=combTot(C,c,pc,r,o);r.combMax=r2(r.max+o.max);r.combMiss=o.miss.length>0;
       }
       out.push(r);
     });
@@ -1283,6 +1293,48 @@ FORMS.failmark=f=>{
   logAct('cfg','نمرەی کەوتن: '+(DB.settings.failMark==null?'ڕەنگ نەکرێت':DB.settings.failMark));cfg();toast('پاشەکەوت کرا ✓');render();
 };
 ACTS.fmDef=()=>{delete DB.settings.failMark;cfg();render()};
+function courseDistCard(C){
+  const cs=DB.courses.slice().sort((a,b)=>a.stage-b.stage||byName(a,b));
+  if(!cs.length)return '';
+  const row=c=>{
+    const P=PFor(C,c),cu=!!(C.c&&C.c[c.id]);
+    const parts=['میدتێرم '+num(P.mid)].concat(GT.filter(t=>P.acts[t[0]].w>0).map(t=>t[1]+' '+num(P.acts[t[0]].w)),['غیاب '+num(P.att)]).join(' + ');
+    return '<tr><td class="nm">'+esc(c.name)+'</td><td>'+typeName(c.type)+'</td><td>'+stageName(c.stage)+'</td><td><small>'+parts+'</small></td><td class="mcell"><b>'+num(profSum(P))+'</b></td><td>'+(cu?'<span class="badge lv">تایبەت</span>':'<span class="badge ok">گشتی</span>')+'</td>'+
+      '<td style="white-space:nowrap"><button class="btn sm" data-act="cdist" data-id="'+c.id+'">✏️ دانانی نمرە</button>'+(cu?' <button class="btn sm sec" data-act="cdistDef" data-id="'+c.id+'">گەڕاندنەوە</button>':'')+'</td></tr>';
+  };
+  return '<div class="card no-print"><details class="cfg"'+(UI.cdOpen?' open':'')+'><summary>📘 دابەشکردنی نمرەی هەر وانەیەک بە جیا ('+Object.keys(C.c||{}).length+' وانەی تایبەت)</summary>'+
+  '<div class="hint">بۆ هەر وانەیەک دەتوانیت دابەشکردنی نمرەی تایبەت بە خۆی دابنێیت (میدتێرم، چالاکییەکان، غیابات). وانەی بێ دابەشکردنی تایبەت، دابەشکردنی گشتی (لە سەرەوە) بەکاردەهێنێت. کۆی نمرەی وانەیەکی تایبەت دەکرێت هەر ژمارەیەک بێت و ناچێتە ژێر سنووری کۆی گشتی.</div>'+
+  '<div class="tbl"><table><thead><tr><th>وانە</th><th>جۆر</th><th>قۆناغ</th><th>دابەشکردن</th><th>کۆ</th><th>دۆخ</th><th></th></tr></thead><tbody>'+cs.map(row).join('')+'</tbody></table></div></details></div>';
+}
+ACTS.cdist=a=>{
+  const C=GCfg(),c=getCourse(a.dataset.id);if(!c)return;
+  const P=PFor(C,c),inp=(n,v,l,min)=>'<label>'+l+'<input name="'+n+'" type="number" step="any" min="'+(min||0)+'" dir="ltr" value="'+v+'" required></label>';
+  modal('<h3>📘 '+esc(c.name)+' <small>'+typeName(c.type)+' — '+stageName(c.stage)+'</small></h3>'+
+    '<form data-form="cdist" data-id="'+c.id+'"><div class="cfgg">'+inp('mid',P.mid,'میدتێرم')+inp('att',P.att,'غیابات')+'</div>'+
+    GT.map(t=>'<div class="gb"><b>'+t[1]+'</b>'+inp('w_'+t[0],P.acts[t[0]].w,'نمرە لە کۆتایی')+'<label>نمرەکان لەسەر چەندن<input name="r_'+t[0]+'" type="number" step="any" min="0.01" dir="ltr" value="'+(P.acts[t[0]].rawSet?P.acts[t[0]].raw:'')+'" placeholder="وەک نمرەی بەش"></label></div>').join('')+
+    '<div class="hint">کۆی نمرەی ئەم وانەیە = میدتێرم + غیابات + هەموو چالاکییەکان. بۆ لابردنی بەشێک، ٠ بنووسە.</div><button class="btn pri block">💾 پاشەکەوتکردن</button></form>');
+};
+FORMS.cdist=f=>{
+  const id=f.dataset.id,c=getCourse(id);if(!c)return;
+  const g=n=>Number(String(f.elements[n].value).replace(',','.')),o={mid:g('mid'),att:g('att'),acts:{}};
+  let ok=o.mid>=0&&o.att>=0;
+  GT.forEach(t=>{
+    const w=g('w_'+t[0]),rs=String(f.elements['r_'+t[0]].value).trim(),raw=rs===''?null:Number(rs.replace(',','.'));
+    if(!(w>=0)||(raw!==null&&!(raw>0)))ok=false;
+    o.acts[t[0]]={w,raw};
+  });
+  if(!ok){toast('ژمارەکان دروست نین (نمرەکان نابێت سالب بن و «لەسەر چەندن» دەبێت گەورەتر لە ٠ بێت)',true);return}
+  const sum=o.mid+o.att+GT.reduce((t,x)=>t+o.acts[x[0]].w,0);
+  if(!(sum>0)){toast('کۆی نمرەکان دەبێت گەورەتر لە ٠ بێت',true);return}
+  const u=DB.settings.gcfg=DB.settings.gcfg||{};u.c=u.c||{};u.c[id]=o;
+  logAct('cfg','دابەشکردنی نمرەی وانەی '+c.name+' — کۆ '+r2(sum));
+  UI.cdOpen=true;cfg();$('#modal').innerHTML='';toast('پاشەکەوت کرا ✓');render();
+};
+ACTS.cdistDef=a=>{
+  const c=getCourse(a.dataset.id);if(!c||!confirm('دابەشکردنی نمرەی «'+c.name+'» دەگەڕێتەوە بۆ دابەشکردنی گشتی. دڵنیایت؟'))return;
+  const u=DB.settings.gcfg;if(u&&u.c)delete u.c[a.dataset.id];
+  UI.cdOpen=true;cfg();render();
+};
 function finalBody(){
   const R=UI.fn,C=GCfg(),cs=myCourses().filter(c=>!R.stage||String(c.stage)===String(R.stage));
   if(R.course&&!cs.some(c=>c.id===R.course))R.course='';
@@ -1299,7 +1351,7 @@ function finalBody(){
   failMarkCard()+
   (bad?'<div class="alert no-print">⚠️ دابەشکردنی نمرەکان تەواو نییە:<br>'+errs.join('<br>')+'<br>'+(isAdmin()?'لە خوارەوە ڕێکی بخە.':'داوا لە سەرۆکی بەش بکە ڕێکی بخات.')+'</div>':'')+
   (isAdmin()&&warns.length?'<div class="alert no-print">'+warns.map(esc).join('<br>')+'</div>':'')+
-  (isAdmin()?showFinalCard(C)+cfgCard(C,bad):'<div class="card no-print"><div class="chips" style="margin:0"><span class="chip">تەنها تیۆری: <b>'+ps('solo')+'</b></span><span class="chip">تیۆری: <b>'+ps('theory')+'</b></span><span class="chip">پراکتیکی: <b>'+ps('practical')+'</b></span></div></div>')+
+  (isAdmin()?showFinalCard(C)+cfgCard(C,bad)+courseDistCard(C):'<div class="card no-print"><div class="chips" style="margin:0"><span class="chip">تەنها تیۆری: <b>'+ps('solo')+'</b></span><span class="chip">تیۆری: <b>'+ps('theory')+'</b></span><span class="chip">پراکتیکی: <b>'+ps('practical')+'</b></span></div></div>')+
   '<div class="card no-print"><div class="filters">'+
   '<label>قۆناغ<select data-chg="fn" data-k="stage">'+stageOptions(R.stage,true)+'</select></label>'+
   '<label>وانە<select data-chg="fn" data-k="course">'+opt('','هەموو وانەکان',R.course)+cs.map(c=>opt(c.id,esc(c.name)+' ('+typeName(c.type)+')',R.course)).join('')+'</select></label>'+
@@ -1384,10 +1436,10 @@ FORMS.gcfg=f=>{
   if(Math.abs(ds-total)>1e-9){toast('تیۆری + پراکتیکی: کۆ '+num(ds)+'ـە و دەبێت '+num(total)+' بێت',true);return}
   const attCut=[g('cut1'),g('cut2'),g('cut3')];
   if(!attCut.every(x=>x>=0&&x<=100)){toast('ڕێژەی کەمکردنەوەی غیاب دەبێت لە ٠ تا ١٠٠ بێت',true);return}
-  DB.settings.gcfg={total,attCut,rndMid:+f.elements.rndMid.value,rndTot:+f.elements.rndTot.value,p};
+  DB.settings.gcfg={total,attCut,rndMid:+f.elements.rndMid.value,rndTot:+f.elements.rndTot.value,p,c:(DB.settings.gcfg&&DB.settings.gcfg.c)||{}};
   UI.cfgOpen=false;cfg();toast('دابەشکردنی نمرەکان پاشەکەوت کرا ✓');render();
 };
-ACTS.gcDef=()=>{if(!confirm('دابەشکردنی نمرەکان دەگەڕێتەوە بۆ ڕێکخستنی بنەڕەتی. دڵنیایت؟'))return;delete DB.settings.gcfg;UI.cfgOpen=true;cfg();render()};
+ACTS.gcDef=()=>{if(!confirm('دابەشکردنی نمرەکان دەگەڕێتەوە بۆ ڕێکخستنی بنەڕەتی. دڵنیایت؟'))return;DB.settings.gcfg={c:(DB.settings.gcfg&&DB.settings.gcfg.c)||{}};UI.cfgOpen=true;cfg();render()};
 ACTS.fcsv=()=>{
   const C=GCfg(),rows=finalRows(UI.fn),keys=FKEYS.filter(k=>rows.some(r=>r.parts.some(p=>p.k===k[0])));
   const h=['#','ناوی خوێندکار','کۆد','قۆناغ','گروپ','وانە','جۆر'];
