@@ -184,7 +184,7 @@ function save(){
   }
   try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){toast('نەتوانرا لە وێبگەڕەکەدا پاشەکەوت بکرێت',true)}
 }
-function cfg(){DB.cfgStamp=Date.now();save()}
+function cfg(){fillTeacherNames();DB.cfgStamp=Date.now();save()}
 const status=a=>a>=DB.settings.fail?'fail':a>=DB.settings.warn?'warn':'ok';
 const getCourse=id=>DB.courses.find(c=>c.id===id);
 const getTeacher=id=>DB.teachers.find(t=>t.id===id);
@@ -297,18 +297,21 @@ function loginView(){
   '<label>پاسۆرد<input name="p" type="password" autocomplete="current-password" required dir="ltr"></label>'+
   '<button class="btn pri block">چوونەژوورەوە</button></form>'+
   (isDefaultAdmin()?'<div class="hint">پاسۆردی سەرەتایی هێشتا نەگۆڕدراوە — دوای چوونەژوورەوە بیگۆڕە</div>':'')+'</section>'+
-  '<section class="card"><h2>🎓 خوێندکار (میوان)</h2><p class="mut" style="margin-top:0">بینینی ڕێژەی غیابەکانت بە کۆدی خوێندکاری</p>'+
-  '<button class="btn sec block" data-act="guest">بینینی غیابەکانم</button></section></div>'+
+  '<section class="card"><h2>🎓 خوێندکار (میوان)</h2><p class="mut" style="margin-top:0">خشتەی دەرس، هۆڵ، مامۆستا، غیاب و نمرە بە کۆدی خوێندکاری</p>'+
+  '<button class="btn sec block" data-act="guest">چوونەژوورەوەی خوێندکار</button></section></div>'+
   (ONLINE?'':'<section class="card no-print"><h3>📥 هێنانی فایلی داتا</h3><p class="mut" style="margin-top:0">ئەگەر سەرۆکی بەش فایلی داتای (JSON) ـی بۆ ناردوویت، لێرە بیهێنە.</p>'+
   '<button class="btn" data-act="importMerge">هێنانی فایل</button></section>')+'</main>';
 }
 function guestView(){
-  return header()+'<main class="wrap narrow"><section class="card"><h2>🎓 ڕێژەی غیابی خوێندکار</h2>'+
-  '<form data-form="lookup" class="row"><label class="grow">ژمارە / کۆدی خوێندکار<input name="code" required dir="ltr" autocomplete="off"></label><button class="btn pri">بینین</button></form>'+
-  (UI.gmsg?'<p class="msg" style="color:#b91c1c">'+esc(UI.gmsg)+'</p>':'')+
-  '<div class="hint">هەر غیابێک = '+DB.settings.pct+'% — لە '+DB.settings.warn+' غیاب ئاگادارکردنەوە، لە '+DB.settings.fail+' غیاب کەوتن.</div></section>'+
-  leaveCard()+(UI.gs?studentReport(UI.gs):'')+'</main>';
+  const s=UI.gs;
+  if(!s)return header()+'<main class="wrap narrow"><section class="card"><h2>🎓 چوونەژوورەوەی خوێندکار</h2>'+
+  '<form data-form="lookup" class="row"><label class="grow">ژمارە / کۆدی خوێندکار<input name="code" required dir="ltr" autocomplete="off"></label><button class="btn pri">چوونەژوورەوە</button></form>'+
+  (UI.gmsg?'<p class="msg" style="color:#b91c1c">'+esc(UI.gmsg)+'</p>':'')+'</section>'+leaveCard()+'</main>';
+  const T=[['sum','🏠 پوختە'],['week','🗓️ خشتە'],['marks','📊 غیاب و نمرە'],['leave','🏖️ مۆڵەت']],tab=T.some(t=>t[0]===UI.stab)?UI.stab:'sum';
+  let body=tab==='sum'?stuSummary(s):tab==='week'?stuWeek(s):tab==='marks'?studentReport(s):leaveCard().replace('name="code" required','name="code" required value="'+esc(UI.code||s.code||'')+'"');
+  return header()+'<nav class="tabs no-print">'+T.map(t=>'<button class="'+(t[0]===tab?'on':'')+'" data-act="stab" data-t="'+t[0]+'">'+t[1]+'</button>').join('')+'<button data-act="stuOut">🚪 دەرچوون</button></nav><main class="wrap narrow">'+body+'</main>';
 }
+
 function studentReport(s){
   const ix=absIndex(),S=DB.settings,gx=gradeStats(),showF=!!S.showFinal,FC=showF?GCfg():null,fctx=showF?{ax:ix,gx,mx:midIndex()}:null;
   const cs=DB.courses.filter(c=>inCourse(s,c)&&(c.type==='theory'||(c.groupTeachers||{})[sg(s,c)])).sort(byName);
@@ -328,6 +331,7 @@ function studentReport(s){
       }
     }
     return '<div class="scard '+st+'"><div class="sh"><b>'+esc(c.name)+'</b><small class="mut">'+typeName(c.type)+'</small><span class="badge '+st+'">'+STL[st]+'</span></div>'+
+    '<div class="mut">👨‍🏫 '+esc(tName(c,sg(s,c)))+'</div>'+stuSlots(s).filter(o=>o.c.id===c.id).map(o=>'<div class="mut">🕘 '+DAYS[o.x.day]+' '+timeR(o.x)+(o.x.hall?' — 🚪 '+esc(o.x.hall):'')+'</div>').join('')+
     '<div class="big">'+a*S.pct+'%</div><div class="mut">'+a+' غیاب (هەر غیابێک = '+S.pct+'%)</div>'+
     '<div class="bar"><i style="width:'+Math.min(100,a/S.fail*100)+'%"></i></div>'+(msg?'<p class="msg">'+msg+'</p>':'')+
     (arr.length?'<div class="dts">بەرواری غیابەکان: '+arr.map(d=>'<span>'+d+'</span>').join('')+'</div>':'')+
@@ -335,7 +339,7 @@ function studentReport(s){
   }).join('');
   return '<section class="card"><h3>'+esc(s.name)+'</h3><div class="mut">'+stageName(s.stage)+(s.group?' — گروپ '+esc(s.group):'')+'</div></section>'+(cards||'<div class="card empty">هێشتا هیچ وانەیەک بۆ ئەم قۆناغە دیاری نەکراوە.</div>');
 }
-const ADMIN_TABS=[['home','🏠 سەرەتا'],['attend','✍️ وەرگرتنی غیاب'],['grades','📝 نمرەدانان'],['mid','🧪 نمرەی میدتێرم'],['final','🎯 نمرەی کۆتایی'],['failed','❌ کەوتووان'],['leaves','🏖️ مۆڵەتەکان'],['sessions','🗓️ تۆماری ڕۆژانە'],['activity','🕵️ چالاکییەکان'],['teachers','👩‍🏫 مامۆستایان'],['students','🎓 خوێندکاران'],['courses','📚 وانەکان'],['wipe','🗑️ سڕینەوەی داتا'],['settings','⚙️ ڕێکخستن و داتا']];
+const ADMIN_TABS=[['home','🏠 سەرەتا'],['attend','✍️ وەرگرتنی غیاب'],['grades','📝 نمرەدانان'],['mid','🧪 نمرەی میدتێرم'],['final','🎯 نمرەی کۆتایی'],['failed','❌ کەوتووان'],['leaves','🏖️ مۆڵەتەکان'],['sessions','🗓️ تۆماری ڕۆژانە'],['activity','🕵️ چالاکییەکان'],['teachers','👩‍🏫 مامۆستایان'],['students','🎓 خوێندکاران'],['courses','📚 وانەکان'],['timetable','🗓️ خشتەی هەفتانە'],['notices','📢 ئاگادارییەکان'],['wipe','🗑️ سڕینەوەی داتا'],['settings','⚙️ ڕێکخستن و داتا']];
 const TEACH_TABS=[['attend','✍️ وەرگرتنی غیاب'],['report','📊 ڕاپۆرتی وانەکانم'],['grades','📝 نمرەدانان'],['gsum','🏅 کۆی نمرەکان'],['mid','🧪 نمرەی میدتێرم'],['final','🎯 نمرەی کۆتایی'],['leaves','🏖️ مۆڵەتەکان'],['sessions','🗓️ تۆمارەکانم'],['data','💾 ناردنی غیابات']];
 function shell(tabs){
   if(ONLINE)tabs=tabs.filter(t=>t[0]!=='data');
@@ -520,7 +524,7 @@ function dataBody(){
   return '<div class="card"><h3>📤 ناردنی غیابات بۆ سەرۆکی بەش</h3><p>دوای وەرگرتنی غیاب، ئەم فایلە دابەزێنە و بیدە بە سەرۆکی بەش (واتس‌ئاپ، ئیمەیڵ، ...).</p><button class="btn pri" data-act="exTeacherJson">⬇️ دابەزاندنی فایلی غیابەکانم</button></div>'+
   '<div class="card"><h3>📥 وەرگرتنی داتای نوێ لە سەرۆکی بەش</h3><p>ئەگەر سەرۆکی بەش وانە یان خوێندکاری گۆڕی و فایلێکی نوێی ناردبوو، لێرە بیهێنە.</p><button class="btn" data-act="importMerge">هێنانی فایل</button></div>';
 }
-const BODY={failed:failedBody,wipe:wipeBody,activity:activityBody,grades:gradesBody,gsum:gsumBody,mid:midBody,final:finalBody,home:homeBody,attend:attendBody,report:reportBody,sessions:sessionsBody,leaves:leavesBody,teachers:teachersBody,students:studentsBody,courses:coursesBody,settings:settingsBody,data:dataBody};
+const BODY={timetable:timetableBody,notices:noticesBody,failed:failedBody,wipe:wipeBody,activity:activityBody,grades:gradesBody,gsum:gsumBody,mid:midBody,final:finalBody,home:homeBody,attend:attendBody,report:reportBody,sessions:sessionsBody,leaves:leavesBody,teachers:teachersBody,students:studentsBody,courses:coursesBody,settings:settingsBody,data:dataBody};
 
 /* ================= نمرەکان ================= */
 const GT=[['seminar','سیمینار'],['quiz','کویز'],['assignment','ئەسایمێنت'],['report','ڕاپۆرت']];
@@ -754,6 +758,7 @@ ACTS.guest=()=>{SESSION={role:'guest'};UI.gs=null;UI.gmsg='';render()};
 ACTS.toLogin=()=>{SESSION=null;if(ONLINE)DB=baseDB();render()};
 FORMS.lookup=f=>{
   const c=f.elements.code.value.trim();
+  UI.code=c;UI.stab='sum';
   if(ONLINE)return onlineLookup(f,c);
   const s=DB.students.find(s=>String(s.code)===c||(s.ch&&s.ch===H(c)));
   if(s){UI.gs=s;UI.gmsg=''}else{UI.gs=null;UI.gmsg='ئەم کۆدە نەدۆزرایەوە. دڵنیابەرەوە لە کۆدی خوێندکاری.'}
@@ -1033,7 +1038,7 @@ FORMS.course=f=>{
   if(cf.type==='theory'){c.teacherIds=(cf.teacherIds||[]).filter(id=>getTeacher(id));c.teacherId=c.teacherIds[0]||'';c.groupTeachers={}}
   else{c.teacherIds=[];c.teacherId='';c.groupTeachers={};Object.keys(cf.gt).forEach(g=>{const ids=(cf.gt[g]||[]).filter(id=>getTeacher(id));if(ids.length&&groupsOfStage(cf.stage).includes(g))c.groupTeachers[g]=ids.length===1?ids[0]:ids})}
   const i=DB.courses.findIndex(x=>x.id===c.id);
-  if(i>=0)DB.courses[i]=c;else DB.courses.push(c);
+  if(i>=0){c.slots=slotsOf(DB.courses[i]).map(x=>Object.assign({},x,{g:c.type==='practical'?x.g:''}));DB.courses[i]=c}else DB.courses.push(c);
   UI.cf=null;cfg();toast('وانە پاشەکەوت کرا ✓');render();
 };
 ACTS.editC=a=>{const c=getCourse(a.dataset.id);const gt={};Object.keys(c.groupTeachers||{}).forEach(g=>{gt[g]=gIds(c,g).slice()});UI.cf={id:c.id,name:c.name,type:c.type,stage:c.stage,teacherIds:tIds(c).slice(),dual:!!c.dual,gt};render();window.scrollTo(0,0)};
@@ -1667,6 +1672,116 @@ function bootOnline(){
   setInterval(()=>{if(SESSION&&SESSION.role!=='guest'&&!document.hidden)doSync()},45000);
   window.addEventListener('beforeunload',e=>{if(PENDING&&SESSION&&SESSION.role!=='guest'){e.preventDefault();e.returnValue=''}});
 }
+
+/* ================= خشتەی هەفتانە و پۆرتاڵی خوێندکار ================= */
+const WEEK=[6,0,1,2,3,4,5];
+const slotsOf=c=>Array.isArray(c.slots)?c.slots:[];
+/* ناوی مامۆستا لەناو وانەکە دەنووسرێت، چونکە داتای خوێندکار لیستی مامۆستایانی تێدا نییە */
+function fillTeacherNames(){
+  if(!DB.teachers.length)return;
+  DB.courses.forEach(c=>{
+    const tn={};
+    if(c.type==='theory')tn['']=teacherOf(c);
+    else Object.keys(c.groupTeachers||{}).forEach(g=>{tn[g]=teacherOf(c,g)});
+    c.tn=tn;
+  });
+}
+const tName=(c,g)=>(c.tn&&c.tn[c.type==='theory'?'':g])||teacherOf(c,g);
+const stuCourses=s=>DB.courses.filter(c=>inCourse(s,c)&&(c.type==='theory'||(c.groupTeachers||{})[sg(s,c)])).sort(byName);
+function stuSlots(s){
+  const out=[];
+  stuCourses(s).forEach(c=>{const g=c.type==='practical'?sg(s,c):'';slotsOf(c).forEach(x=>{if(c.type==='theory'||!x.g||x.g===g)out.push({c,g,x})})});
+  return out.sort((a,b)=>a.x.from.localeCompare(b.x.from));
+}
+const timeR=x=>'<span dir="ltr">'+esc(x.from)+' – '+esc(x.to)+'</span>';
+function slotTable(list,now){
+  return '<div class="card tbl"><table><thead><tr><th>کات</th><th>وانە</th><th>هۆڵ</th><th>مامۆستا</th></tr></thead><tbody>'+list.map(o=>{
+    const live=now&&o.x.from<=now&&now<o.x.to;
+    return '<tr'+(live?' style="background:#ccfbf1"':'')+'><td>'+timeR(o.x)+(live?' <span class="badge ok">ئێستا</span>':'')+'</td><td class="nm">'+esc(o.c.name)+'<small>'+typeName(o.c.type)+(o.g?' — گروپ '+esc(o.g):'')+'</small></td><td>'+esc(o.x.hall||'—')+'</td><td>'+esc(tName(o.c,o.g))+'</td></tr>'}).join('')+'</tbody></table></div>';
+}
+function stuSummary(s){
+  const S=DB.settings,ix=absIndex(),cs=stuCourses(s),d=new Date(),now=pad(d.getHours())+':'+pad(d.getMinutes());
+  const rows=cs.map(c=>{const a=(ix[c.id+'|'+s.id]||[]).length;return {c,a,st:status(a)}});
+  const total=rows.reduce((t,r)=>t+r.a,0),w=rows.filter(r=>r.st==='warn'),f=rows.filter(r=>r.st==='fail');
+  const td=stuSlots(s).filter(o=>+o.x.day===d.getDay()),next=td.find(o=>o.x.from>now);
+  const notes=(S.notices||[]).filter(n=>!n.stage||String(n.stage)===String(s.stage)).slice().sort((a,b)=>b.at-a.at);
+  return '<section class="card"><h2>👋 '+esc(s.name)+'</h2><div class="mut">'+esc(S.college)+' — '+esc(S.title)+'<br>'+stageName(s.stage)+(s.group?' — گروپ '+esc(s.group):'')+(s.code?' — کۆد '+esc(s.code):'')+'</div></section>'+
+  '<div class="stats"><div class="stat"><b>'+cs.length+'</b>وانە</div><div class="stat"><b>'+total+'</b>کۆی غیاب</div><div class="stat warn"><b>'+w.length+'</b>ئاگادارکردنەوە</div><div class="stat fail"><b>'+f.length+'</b>کەوتوو بە غیاب</div></div>'+
+  f.concat(w).map(r=>'<div class="alert">⚠️ <b>'+esc(r.c.name)+'</b> ('+typeName(r.c.type)+'): '+r.a+' غیاب = '+r.a*S.pct+'% — '+(r.st==='fail'?'بەهۆی غیابەوە کەوتوویت':'بە '+S.fail+' غیاب دەکەویت')+'</div>').join('')+
+  (notes.length?'<section class="card"><h3>📢 ئاگادارییەکان</h3>'+notes.map(n=>'<p style="border-bottom:1px solid var(--bd);padding-bottom:8px">'+esc(n.text)+'<br><small class="mut" dir="ltr">'+fmtDate(n.at)+'</small></p>').join('')+'</section>':'')+
+  '<h3>📅 دەرسەکانی ئەمڕۆ — '+dayName(today())+'</h3>'+(next?'<p class="mut">دەرسی داهاتوو: <b>'+esc(next.c.name)+'</b> لە '+timeR(next.x)+(next.x.hall?' — '+esc(next.x.hall):'')+'</p>':'')+
+  (td.length?slotTable(td,now):'<div class="card empty">ئەمڕۆ هیچ دەرسێکت لە خشتەدا نییە.</div>');
+}
+function stuWeek(s){
+  const all=stuSlots(s);
+  if(!all.length)return '<div class="card empty">هێشتا خشتەی هەفتانە دانەنراوە.</div>';
+  return WEEK.map(d=>{const l=all.filter(o=>+o.x.day===d);return l.length?'<h3>'+DAYS[d]+'</h3>'+slotTable(l):''}).join('')+'<button class="btn no-print" data-act="print">🖨️ چاپکردنی خشتە</button>';
+}
+ACTS.stab=a=>{UI.stab=a.dataset.t;render()};
+ACTS.stuOut=()=>{UI.gs=null;UI.gmsg='';UI.lmsg=null;UI.stab='sum';UI.code='';if(ONLINE)DB=baseDB();render()};
+
+/* ---------- سەرۆکی بەش: خشتە و ئاگادارییەکان ---------- */
+const slotTeachers=(c,g)=>c.type==='theory'?tIds(c):gIds(c,g);
+function clashes(c,x){
+  const out=[],mine=slotTeachers(c,x.g),hall=normN(x.hall);
+  DB.courses.forEach(o=>slotsOf(o).forEach(y=>{
+    if(+y.day!==+x.day||y.from>=x.to||x.from>=y.to)return;
+    const why=[];
+    if(hall&&normN(y.hall)===hall)why.push('هەمان هۆڵ');
+    if(slotTeachers(o,y.g).some(t=>mine.includes(t)))why.push('هەمان مامۆستا');
+    if(o.stage===c.stage&&(!x.g||!y.g||x.g===y.g))why.push('هەمان خوێندکاران');
+    if(why.length)out.push(o.name+' '+y.from+'-'+y.to+' ('+why.join('، ')+')');
+  }));
+  return out;
+}
+function timetableBody(){
+  const cs=DB.courses.slice().sort((a,b)=>a.stage-b.stage||byName(a,b));
+  if(!cs.length)return '<div class="card empty">سەرەتا لە بەشی «وانەکان» وانە زیاد بکە.</div>';
+  const F=UI.tt=UI.tt||{course:'',g:'',day:'0',from:'08:30',to:'10:30',hall:'',stage:''};
+  if(!cs.some(c=>c.id===F.course))F.course=cs[0].id;
+  const c=getCourse(F.course),groups=c.type==='practical'?Object.keys(c.groupTeachers||{}).sort(coll.compare):[];
+  if(!groups.includes(F.g))F.g=groups[0]||'';
+  const halls=[...new Set(cs.flatMap(x=>slotsOf(x).map(y=>y.hall)).filter(Boolean))];
+  const rows=cs.filter(x=>!F.stage||String(x.stage)===F.stage).flatMap(x=>slotsOf(x).map(y=>({c:x,y}))).sort((a,b)=>a.c.stage-b.c.stage||WEEK.indexOf(+a.y.day)-WEEK.indexOf(+b.y.day)||a.y.from.localeCompare(b.y.from));
+  const o=(v,t,s)=>'<option value="'+esc(v)+'"'+(String(s)===String(v)?' selected':'')+'>'+esc(t)+'</option>';
+  return '<div class="card no-print"><h3>➕ زیادکردنی کاتی دەرس</h3><form data-form="slot"><div class="filters">'+
+  '<label>وانە<select data-chg="tt" data-k="course">'+cs.map(x=>o(x.id,x.name+' — '+typeName(x.type)+' — '+stageName(x.stage),F.course)).join('')+'</select></label>'+
+  (c.type==='practical'?'<label>گروپ<select data-chg="tt" data-k="g">'+groups.map(g=>o(g,g,F.g)).join('')+'</select></label>':'')+
+  '<label>ڕۆژ<select data-chg="tt" data-k="day">'+WEEK.map(d=>o(d,DAYS[d],F.day)).join('')+'</select></label>'+
+  '<label>لە<input type="time" data-part="tt" data-k="from" value="'+F.from+'" required></label><label>تا<input type="time" data-part="tt" data-k="to" value="'+F.to+'" required></label>'+
+  '<label>ناوی هۆڵ<input data-part="tt" data-k="hall" list="halls" value="'+esc(F.hall)+'" required></label></div><datalist id="halls">'+halls.map(h=>'<option value="'+esc(h)+'">').join('')+'</datalist><button class="btn pri">زیادکردن</button></form></div>'+
+  '<div class="card no-print"><label style="margin:0">فلتەری قۆناغ<select data-chg="tt" data-k="stage">'+stageOptions(F.stage,true)+'</select></label></div>'+
+  '<div class="card tbl"><table><thead><tr><th>قۆناغ</th><th>ڕۆژ</th><th>کات</th><th>وانە</th><th>هۆڵ</th><th>مامۆستا</th><th class="no-print"></th></tr></thead><tbody>'+
+  (rows.map(r=>'<tr><td>'+r.c.stage+'</td><td>'+DAYS[r.y.day]+'</td><td>'+timeR(r.y)+'</td><td class="nm">'+esc(r.c.name)+'<small>'+typeName(r.c.type)+(r.y.g?' — گروپ '+esc(r.y.g):'')+'</small></td><td>'+esc(r.y.hall)+'</td><td>'+esc(teacherOf(r.c,r.y.g))+'</td><td class="no-print"><button class="btn sm danger" data-act="delSlot" data-c="'+r.c.id+'" data-id="'+r.y.id+'">سڕینەوە</button></td></tr>').join('')||'<tr><td colspan="7" class="empty">هێشتا هیچ کاتێک دانەنراوە</td></tr>')+'</tbody></table></div>'+
+  '<button class="btn no-print" data-act="print">🖨️ چاپکردنی خشتە</button>';
+}
+CHG.tt=el=>{UI.tt[el.dataset.k]=el.value;render()};
+INP.tt=el=>{UI.tt[el.dataset.k]=el.value};
+FORMS.slot=()=>{
+  const F=UI.tt,c=getCourse(F.course);if(!c)return;
+  if(c.type==='practical'&&!F.g){toast('ئەم وانەیە هیچ گروپێکی نییە',true);return}
+  if(!(F.from&&F.to&&F.from<F.to)){toast('کاتی کۆتایی دەبێت دوای کاتی دەستپێک بێت',true);return}
+  const x={id:uid(),g:c.type==='practical'?F.g:'',day:+F.day,from:F.from,to:F.to,hall:F.hall.trim()};
+  const k=clashes(c,x);
+  if(k.length&&!confirm('تێکگیران هەیە لەگەڵ:\n'+k.join('\n')+'\n\nهەر زیادی بکەم؟'))return;
+  c.slots=slotsOf(c).concat(x);
+  logAct('cfg','خشتە: '+c.name+' — '+DAYS[x.day]+' '+x.from+' — '+x.hall);cfg();toast('زیادکرا ✓');render();
+};
+ACTS.delSlot=a=>{
+  const c=getCourse(a.dataset.c);if(!c||!confirm('ئەم کاتە دەسڕدرێتەوە؟'))return;
+  c.slots=slotsOf(c).filter(x=>x.id!==a.dataset.id);cfg();render();
+};
+function noticesBody(){
+  const l=(DB.settings.notices||[]).slice().sort((a,b)=>b.at-a.at);
+  return '<div class="card"><h3>📢 ئاگاداری نوێ بۆ خوێندکاران</h3><form data-form="notice"><label>بۆ<select name="stage">'+stageOptions('',true)+'</select></label><label>دەق<textarea name="text" class="rtl" required maxlength="500"></textarea></label><button class="btn pri">بڵاوکردنەوە</button></form></div>'+
+  l.map(n=>'<div class="card"><div>'+esc(n.text)+'</div><small class="mut">'+(n.stage?stageName(n.stage):'هەموو قۆناغەکان')+' — '+fmtDate(n.at)+'</small> <button class="btn sm danger" data-act="delNotice" data-id="'+n.id+'">سڕینەوە</button></div>').join('');
+}
+FORMS.notice=f=>{
+  const text=f.elements.text.value.trim();if(!text)return;
+  DB.settings.notices=(DB.settings.notices||[]).concat({id:uid(),stage:f.elements.stage.value,text,at:Date.now()});
+  logAct('cfg','ئاگاداری نوێ بۆ خوێندکاران');cfg();toast('بڵاوکرایەوە ✓');render();
+};
+ACTS.delNotice=a=>{if(!confirm('ئەم ئاگادارییە دەسڕدرێتەوە؟'))return;DB.settings.notices=(DB.settings.notices||[]).filter(n=>n.id!==a.dataset.id);cfg();render()};
 
 /* ================= دەستپێکردن ================= */
 function boot(){
