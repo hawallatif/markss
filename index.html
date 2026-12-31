@@ -340,7 +340,7 @@ function studentReport(s){
       }
     }
     return '<div class="scard '+st+'"><div class="sh"><b>'+esc(c.name)+'</b><small class="mut">'+typeName(c.type)+'</small><span class="badge '+st+'">'+STL[st]+'</span></div>'+
-    '<div class="mut">👨‍🏫 '+esc(tName(c,sg(s,c)))+'</div>'+stuSlots(s).filter(o=>o.c.id===c.id).map(o=>'<div class="mut">🕘 '+DAYS[o.x.day]+' '+timeR(o.x)+(o.x.hall?' — 🚪 '+esc(o.x.hall):'')+'</div>').join('')+
+    '<div class="mut">👨‍🏫 '+esc([...new Set(stuSlots(s).filter(o=>o.c.id===c.id).map(o=>slotName(c,o.x)))].join('، ')||tName(c,sg(s,c)))+'</div>'+stuSlots(s).filter(o=>o.c.id===c.id).map(o=>'<div class="mut">🕘 '+DAYS[o.x.day]+' '+timeR(o.x)+(o.x.hall?' — 🚪 '+esc(o.x.hall):'')+'</div>').join('')+
     '<div class="big">'+a*S.pct+'%</div><div class="mut">'+a+' غیاب (هەر غیابێک = '+S.pct+'%)</div>'+
     '<div class="bar"><i style="width:'+Math.min(100,a/S.fail*100)+'%"></i></div>'+(msg?'<p class="msg">'+msg+'</p>':'')+
     (arr.length?'<div class="dts">بەرواری غیابەکان: '+arr.map(d=>'<span>'+d+'</span>').join('')+'</div>':'')+
@@ -1696,6 +1696,8 @@ function fillTeacherNames(){
   });
 }
 const tName=(c,g)=>(c.tn&&c.tn[c.type==='theory'?'':g])||teacherOf(c,g);
+/* مامۆستای تایبەتی ئەو کاتە (ئەگەر نووسرابێت)، ئەگەرنا مامۆستای وانەکە */
+const slotName=(c,x)=>x.teacher||tName(c,x.g);
 const stuCourses=s=>DB.courses.filter(c=>inCourse(s,c)&&(c.type==='theory'||(c.groupTeachers||{})[sg(s,c)])).sort(byName);
 function stuSlots(s){
   const out=[];
@@ -1706,7 +1708,7 @@ const timeR=x=>'<span dir="ltr">'+esc(x.from)+' – '+esc(x.to)+'</span>';
 function slotTable(list,now){
   return '<div class="card tbl"><table><thead><tr><th>کات</th><th>وانە</th><th>هۆڵ</th><th>مامۆستا</th></tr></thead><tbody>'+list.map(o=>{
     const live=now&&o.x.from<=now&&now<o.x.to;
-    return '<tr'+(live?' style="background:#ccfbf1"':'')+'><td>'+timeR(o.x)+(live?' <span class="badge ok">ئێستا</span>':'')+'</td><td class="nm">'+esc(o.c.name)+'<small>'+typeName(o.c.type)+(o.g?' — گروپ '+esc(o.g):'')+'</small></td><td>'+esc(o.x.hall||'—')+'</td><td>'+esc(tName(o.c,o.g))+'</td></tr>'}).join('')+'</tbody></table></div>';
+    return '<tr'+(live?' style="background:#ccfbf1"':'')+'><td>'+timeR(o.x)+(live?' <span class="badge ok">ئێستا</span>':'')+'</td><td class="nm">'+esc(o.c.name)+'<small>'+typeName(o.c.type)+(o.g?' — گروپ '+esc(o.g):'')+'</small></td><td>'+esc(o.x.hall||'—')+'</td><td>'+esc(slotName(o.c,o.x))+'</td></tr>'}).join('')+'</tbody></table></div>';
 }
 function stuSummary(s){
   const S=DB.settings,ix=absIndex(),cs=stuCourses(s),d=new Date(),now=pad(d.getHours())+':'+pad(d.getMinutes());
@@ -1744,7 +1746,7 @@ function ttGrid(stage,items){
   items.forEach(o=>{set.add(toMin(o.x.from));set.add(toMin(o.x.to))});
   const cut=[...set].sort((a,b)=>a-b),n=cut.length-1;
   const cell=(o,span,rows)=>{
-    const who=tName(o.c,o.x.g).split('، ').join(' + ');
+    const who=slotName(o.c,o.x).split('، ').join(' + ');
     return '<td class="'+(o.c.type==='theory'?'th':'pr')+(o.me?' me':'')+'" colspan="'+span+'" rowspan="'+rows+'"><b>'+esc(o.c.name)+(o.x.g?' ('+esc(o.x.g)+')':'')+'</b>'+(who!=='—'?'<div>👤 '+esc(who)+'</div>':'')+(o.x.hall?'<div>📍 '+esc(o.x.hall)+'</div>':'')+'</td>';
   };
   const body=WEEK.map(d=>{
@@ -1772,14 +1774,14 @@ ACTS.ttPrint=()=>{const st=document.createElement('style');st.textContent='@page
 FORMS.ttinfo=f=>{['university','semester','head'].forEach(k=>{DB.settings[k]=f.elements[k].value.trim()});cfg();toast('پاشەکەوت کرا ✓');render()};
 
 /* ---------- سەرۆکی بەش: خشتە و ئاگادارییەکان ---------- */
-const slotTeachers=(c,g)=>c.type==='theory'?tIds(c):gIds(c,g);
+const slotTeachers=(c,x)=>(x.teacher||teacherOf(c,x.g)).split(/[+،,]/).map(normN).filter(n=>n&&n!=='—');
 function clashes(c,x){
-  const out=[],mine=slotTeachers(c,x.g),hall=normN(x.hall);
+  const out=[],mine=slotTeachers(c,x),hall=normN(x.hall);
   DB.courses.forEach(o=>slotsOf(o).forEach(y=>{
-    if(+y.day!==+x.day||y.from>=x.to||x.from>=y.to)return;
+    if(y.id===x.id||+y.day!==+x.day||y.from>=x.to||x.from>=y.to)return;
     const why=[];
     if(hall&&normN(y.hall)===hall)why.push('هەمان هۆڵ');
-    if(slotTeachers(o,y.g).some(t=>mine.includes(t)))why.push('هەمان مامۆستا');
+    if(slotTeachers(o,y).some(t=>mine.includes(t)))why.push('هەمان مامۆستا');
     if(o.stage===c.stage&&(!x.g||!y.g||x.g===y.g))why.push('هەمان خوێندکاران');
     if(why.length)out.push(o.name+' '+y.from+'-'+y.to+' ('+why.join('، ')+')');
   }));
@@ -1800,25 +1802,37 @@ function timetableBody(){
   (c.type==='practical'?'<label>گروپ<select data-chg="tt" data-k="g">'+groups.map(g=>o(g,g,F.g)).join('')+'</select></label>':'')+
   '<label>ڕۆژ<select data-chg="tt" data-k="day">'+WEEK.map(d=>o(d,DAYS[d],F.day)).join('')+'</select></label>'+
   '<label>لە<input type="time" data-part="tt" data-k="from" value="'+F.from+'" required></label><label>تا<input type="time" data-part="tt" data-k="to" value="'+F.to+'" required></label>'+
-  '<label>ناوی هۆڵ<input data-part="tt" data-k="hall" list="halls" value="'+esc(F.hall)+'"></label></div><datalist id="halls">'+halls.map(h=>'<option value="'+esc(h)+'">').join('')+'</datalist><button class="btn pri">زیادکردن</button></form></div>'+
+  '<label>ناوی هۆڵ<input data-part="tt" data-k="hall" list="halls" value="'+esc(F.hall)+'"></label><label>مامۆستا (یەک یان چەند)<input data-part="tt" data-k="teacher" list="tnames" value="'+esc(F.teacher||'')+'" placeholder="بەتاڵ = مامۆستای وانەکە"></label></div><datalist id="tnames">'+DB.teachers.map(t=>'<option value="'+esc(t.name)+'">').join('')+'</datalist><div class="hint" style="margin:0 0 10px">بۆ چەند مامۆستا بە + جیایان بکەرەوە، وەک: م. ئازاد + م. شیلان</div><datalist id="halls">'+halls.map(h=>'<option value="'+esc(h)+'">').join('')+'</datalist><button class="btn pri">زیادکردن</button></form></div>'+
   '<div class="card no-print"><form data-form="ttinfo" class="row"><label class="grow">ناوی زانکۆ<input name="university" value="'+esc(ttInfo().university)+'"></label><label>سیمیستەر<input name="semester" value="'+esc(ttInfo().semester)+'" style="width:90px"></label><label class="grow">ناوی سەرۆکی بەش<input name="head" value="'+esc(ttInfo().head)+'"></label><button class="btn">پاشەکەوتکردن</button></form></div>'+
   '<div class="card no-print"><label style="margin:0">فلتەری قۆناغ<select data-chg="tt" data-k="stage">'+stageOptions(F.stage,true)+'</select></label></div>'+
   [...new Set(rows.map(r=>r.c.stage))].map(st=>ttGrid(st,rows.filter(r=>r.c.stage===st).map(r=>({c:r.c,x:r.y})))).join('')+
   '<div class="card tbl no-print"><table><thead><tr><th>قۆناغ</th><th>ڕۆژ</th><th>کات</th><th>وانە</th><th>هۆڵ</th><th>مامۆستا</th><th class="no-print"></th></tr></thead><tbody>'+
-  (rows.map(r=>'<tr><td>'+r.c.stage+'</td><td>'+DAYS[r.y.day]+'</td><td>'+timeR(r.y)+'</td><td class="nm">'+esc(r.c.name)+'<small>'+typeName(r.c.type)+(r.y.g?' — گروپ '+esc(r.y.g):'')+'</small></td><td>'+esc(r.y.hall)+'</td><td>'+esc(teacherOf(r.c,r.y.g))+'</td><td class="no-print"><button class="btn sm danger" data-act="delSlot" data-c="'+r.c.id+'" data-id="'+r.y.id+'">سڕینەوە</button></td></tr>').join('')||'<tr><td colspan="7" class="empty">هێشتا هیچ کاتێک دانەنراوە</td></tr>')+'</tbody></table></div>'+
+  (rows.map(r=>'<tr><td>'+r.c.stage+'</td><td>'+DAYS[r.y.day]+'</td><td>'+timeR(r.y)+'</td><td class="nm">'+esc(r.c.name)+'<small>'+typeName(r.c.type)+(r.y.g?' — گروپ '+esc(r.y.g):'')+'</small></td><td>'+esc(r.y.hall)+'</td><td>'+esc(r.y.teacher||teacherOf(r.c,r.y.g))+'</td><td class="no-print"><button class="btn sm" data-act="editSlot" data-c="'+r.c.id+'" data-id="'+r.y.id+'">دەستکاری</button> <button class="btn sm danger" data-act="delSlot" data-c="'+r.c.id+'" data-id="'+r.y.id+'">سڕینەوە</button></td></tr>').join('')||'<tr><td colspan="7" class="empty">هێشتا هیچ کاتێک دانەنراوە</td></tr>')+'</tbody></table></div>'+
   '<button class="btn no-print" data-act="ttPrint">🖨️ چاپکردنی خشتە</button>';
 }
-CHG.tt=el=>{UI.tt[el.dataset.k]=el.value;render()};
+CHG.tt=el=>{const k=el.dataset.k;UI.tt[k]=el.value;if(k==='course'||k==='g')UI.tt.teacher='';render()};
 INP.tt=el=>{UI.tt[el.dataset.k]=el.value};
 FORMS.slot=()=>{
   const F=UI.tt,c=getCourse(F.course);if(!c)return;
   if(c.type==='practical'&&!F.g){toast('ئەم وانەیە هیچ گروپێکی نییە',true);return}
   if(!(F.from&&F.to&&F.from<F.to)){toast('کاتی کۆتایی دەبێت دوای کاتی دەستپێک بێت',true);return}
-  const x={id:uid(),g:c.type==='practical'?F.g:'',day:+F.day,from:F.from,to:F.to,hall:F.hall.trim()};
+  const x={id:uid(),g:c.type==='practical'?F.g:'',day:+F.day,from:F.from,to:F.to,hall:F.hall.trim(),teacher:(F.teacher||'').trim()};
   const k=clashes(c,x);
   if(k.length&&!confirm('تێکگیران هەیە لەگەڵ:\n'+k.join('\n')+'\n\nهەر زیادی بکەم؟'))return;
   c.slots=slotsOf(c).concat(x);
   logAct('cfg','خشتە: '+c.name+' — '+DAYS[x.day]+' '+x.from+' — '+x.hall);cfg();toast('زیادکرا ✓');render();
+};
+ACTS.editSlot=a=>{
+  const c=getCourse(a.dataset.c),y=c&&slotsOf(c).find(x=>x.id===a.dataset.id);if(!y)return;
+  formModal('دەستکاری — '+c.name+(y.g?' ('+y.g+')':''),[{k:'teacher',label:'مامۆستا (چەند مامۆستا بە + ؛ بەتاڵ = مامۆستای وانەکە)',value:y.teacher||teacherOf(c,y.g)},
+    {k:'day',label:'ڕۆژ',type:'select',options:WEEK.map(d=>[d,DAYS[d]]),value:y.day},{k:'from',label:'لە',type:'time',value:y.from,req:1},{k:'to',label:'تا',type:'time',value:y.to,req:1},{k:'hall',label:'ناوی هۆڵ',value:y.hall||''}],v=>{
+    if(!(v.from<v.to)){toast('کاتی کۆتایی دەبێت دوای کاتی دەستپێک بێت',true);return false}
+    let t=v.teacher.trim();if(t===teacherOf(c,y.g))t='';
+    const x={id:y.id,g:y.g,day:+v.day,from:v.from,to:v.to,hall:v.hall.trim(),teacher:t},k=clashes(c,x);
+    if(k.length&&!confirm('تێکگیران هەیە لەگەڵ:\n'+k.join('\n')+'\n\nهەر پاشەکەوتی بکەم؟'))return false;
+    c.slots=slotsOf(c).map(o=>o.id===x.id?x:o);
+    logAct('cfg','دەستکاری خشتە: '+c.name+' — '+DAYS[x.day]+' '+x.from);cfg();toast('پاشەکەوت کرا ✓');render();
+  });
 };
 ACTS.delSlot=a=>{
   const c=getCourse(a.dataset.c);if(!c||!confirm('ئەم کاتە دەسڕدرێتەوە؟'))return;
